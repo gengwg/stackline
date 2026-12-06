@@ -1,0 +1,47 @@
+# Security policy
+
+## Report a vulnerability
+
+Use the repository's GitHub private vulnerability reporting feature once the project is published. Do not open a public issue for an exploitable vulnerability. Include the affected version, reproduction steps, impact, and a minimal proof of concept. Do not include real credentials, session cookies, subscriber data, or private posts.
+
+## Scope
+
+Security issues in Stackline's main process, preload bridge, navigation policy, permission handling, packaging, and release automation are in scope. Vulnerabilities in Substack itself should be reported through Substack's official vulnerability policy. Electron and other dependency advisories are tracked through npm audit and dependency updates.
+
+## Trust boundaries
+
+1. **Substack remote content to Electron.** The content view is sandboxed, context-isolated, and has no Node integration, preload, developer tools, or `<webview>` support.
+2. **Remote content to the operating system.** Only valid default-port HTTPS URLs can open in the system browser. Other schemes and credential-bearing URLs are blocked. URLs are passed directly to Electron's `shell.openExternal`, never to a command shell.
+3. **Remote content to browser permissions.** Permissions are denied by default. Only notifications requested by an HTTPS Substack origin are allowed.
+4. **Local toolbar to main process.** IPC requires the exact toolbar `WebContents` and `stackline://toolbar/index.html` sender URL. Only five navigation actions are accepted.
+5. **Dependencies to packages.** Dependencies are exactly pinned through `package-lock.json`. Lifecycle scripts are disabled; only Electron's reviewed binary installer is run explicitly. Packaged builds use Electron security fuses and only load application code from `app.asar`. Embedded ASAR integrity validation is available on macOS and Windows, not Linux; Linux releases include SHA-256 checksums.
+
+## Credentials and personal data
+
+Stackline has no account backend, analytics, crash reporting, or telemetry. It does not inspect cookies, passwords, page content, or subscriber data. Chromium stores the session in the local `persist:substack` partition. Packaged builds enable Chromium cookie encryption; protection depends on the user's desktop keyring and operating-system account.
+
+Do not paste cookies into issues or support requests. A Substack session cookie grants account access and must be treated like a password.
+
+## Release checklist
+
+- `npm test`
+- `npm run test:smoke`
+- `npm run dist`
+- `npm run test:package`
+- `npm run test:installed`
+- `npm audit`
+- `npm run test:signatures`
+- Review dependency and lockfile changes, including install-script changes.
+- Check the final file set for credentials, private information, full URLs containing sensitive query data, and unexpected binaries.
+- Never fix a Chromium sandbox failure by shipping `--no-sandbox`.
+
+Ubuntu 24.04 and newer may use the installed AppArmor profile. The clean-container test cannot exercise the host's AppArmor policy or a direct FUSE-mounted AppImage launch; it tests the AppImage's supported extract-and-run mode. Verify both host-specific paths on a real supported desktop before a stable release.
+
+## Dependency decisions
+
+Reviewed 2026-12-06:
+
+- The `tar` override is pinned to 8.1.3 to remove a high-severity advisory. electron-builder declares a 7.x range, but Stackline's packaging path uses the promise-based `create`/`extract` APIs retained by 8.x. AppImage/deb builds, artifact tests, packaged startup, and clean installation are the compatibility checks. Remove the override when upstream supports a fixed release.
+- Remaining moderate `glob`/`minimatch` advisories are confined to electron-builder's development and packaging dependencies, which are not shipped in `app.asar`. Stackline gives them controlled paths and patterns, not remote input. Do not use the suggested forced downgrade of electron-builder; review these advisories again with every builder update.
+- npm registry signatures are checked in CI. The only accepted error is the npm registry key `SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA` expiring at `2025-01-29T00:00:00.000Z`, and only for package names and versions present in the lockfile. Any other signature error fails the check. Lockfile integrity hashes remain enforced.
+- Linux packages are not code-signed. `SHA256SUMS` detects corruption but authenticates downloads only when the manifest itself comes from the trusted release location.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Stackline</title>
+  <rect width="512" height="512" rx="112" fill="#252522"/>
+  <g fill="none" stroke-linecap="round" stroke-width="42">
+    <path d="M120 156h272" stroke="#f4f1ed"/>
+    <path d="M120 256h202" stroke="#e95520"/>
+    <path d="M120 356h272" stroke="#f4f1ed"/>
+  </g>
+</svg>

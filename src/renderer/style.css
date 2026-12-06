@@ -1,0 +1,127 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #f4f1ed;
+  color: #252522;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.toolbar {
+  align-items: center;
+  border-bottom: 1px solid #d9d4cc;
+  display: flex;
+  gap: 14px;
+  height: 48px;
+  padding: 0 12px;
+}
+
+.brand {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.brand-mark {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.brand-mark i {
+  background: #e95520;
+  border-radius: 2px;
+  display: block;
+  height: 3px;
+  width: 17px;
+}
+
+.brand-mark i:nth-child(2) {
+  width: 12px;
+}
+
+.brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.navigation {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #373733;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 9px;
+}
+
+button:hover:not(:disabled) {
+  background: #e9e4dd;
+}
+
+button:focus-visible {
+  outline: 2px solid #e95520;
+  outline-offset: 1px;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+.location {
+  color: #716c65;
+  flex: 1 1 auto;
+  font-size: 12px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.location.error {
+  color: #a13c24;
+}
+
+.browser-button {
+  background: #252522;
+  color: #fff;
+  flex: 0 0 auto;
+}
+
+.browser-button:hover:not(:disabled) {
+  background: #45453f;
+}
+
+@media (max-width: 850px) {
+  .toolbar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  button {
+    padding: 0 7px;
+  }
+}

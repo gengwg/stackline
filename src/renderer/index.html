@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+    <title>Stackline</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand" aria-label="Stackline, independent Substack desktop shell">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Stackline</span>
+      </div>
+
+      <nav class="navigation" aria-label="Browser navigation">
+        <button type="button" data-action="back" id="back" title="Back (Alt+Left)" disabled>Back</button>
+        <button type="button" data-action="forward" id="forward" title="Forward (Alt+Right)" disabled>Forward</button>
+        <button type="button" data-action="reload" title="Reload (Ctrl+R)">Reload</button>
+        <button type="button" data-action="home" title="Substack home (Alt+Home)">Home</button>
+      </nav>
+
+      <div class="location" id="status" role="status" aria-live="polite">Connecting to Substack</div>
+
+      <button class="browser-button" type="button" data-action="open-external" title="Open current page in your default browser (Ctrl+O)">Open in browser</button>
+    </header>
+    <script src="toolbar.js"></script>
+  </body>
+</html>

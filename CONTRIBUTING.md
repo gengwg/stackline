@@ -1,0 +1,30 @@
+# Contributing
+
+Keep Stackline small: it is a secure desktop shell for the official Substack web app, not a scraper or independent Substack implementation.
+
+## Before changing code
+
+- Do not add private API calls, cookie extraction, telemetry, remote configuration, or automatic updates.
+- Do not weaken sandboxing, context isolation, URL validation, permission denial, or Electron fuses.
+- Do not add dependencies without discussing the maintenance and supply-chain cost in the change proposal.
+- Write a failing behavioral test before product code. Configuration and generated packaging metadata are exceptions.
+- Match the existing CommonJS style and keep policy decisions in pure main-process modules.
+
+## Verification
+
+Run the narrowest test for your change first, then:
+
+```bash
+npm test
+npm run test:smoke
+npm run dist
+npm run test:package
+npm audit
+npm run test:signatures
+```
+
+Run `npm run test:installed` before changing packaging, sandbox, or Linux dependency configuration. Do not patch a failing test to match a code change without tracing the broken assumption.
+
+## Proposing features
+
+Explain the user need and why the official web app or PWA cannot meet it. Offline reading, private APIs, writing tools, feed aggregation, and account automation are outside the project's current scope. Features that require broader browser permissions need an explicit threat-model update and focused abuse-case tests.

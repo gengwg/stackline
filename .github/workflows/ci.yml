@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stackline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.22.1
+          cache: npm
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Install the checksummed Electron binary
+        run: node node_modules/electron/install.js
+      - name: Run unit tests
+        run: npm test
+      - name: Run application smoke test
+        run: xvfb-run -a npm run test:smoke
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Verify registry signatures
+        run: npm run test:signatures
+      - name: Build Linux packages
+        run: npm run dist
+      - name: Verify packages and packaged startup
+        run: npm run test:package
+      - name: Test installed Debian package and AppImage
+        run: npm run test:installed
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stackline-linux-x64
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
