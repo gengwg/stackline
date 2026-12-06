@@ -2,6 +2,8 @@
 
 Stackline is an independent, open-source Linux desktop shell for [Substack](https://substack.com). It keeps the official web application in a dedicated window and adds navigation controls, a persistent browser session, keyboard shortcuts, and a system tray icon.
 
+Maintained by [Weigang Geng](https://substack.com/@gengwg).
+
 Stackline is not affiliated with or endorsed by Substack. It does not use private APIs, scrape posts, collect telemetry, or read your cookies.
 
 ## Screenshots
