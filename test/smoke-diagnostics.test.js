@@ -4,13 +4,31 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { publicSmokeDiagnostics } = require('../scripts/smoke-diagnostics.cjs');
 
-test('retains sandbox fatal diagnostics while redacting URLs', () => {
-  const stderr = '[1:0100/000000.000000:FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not configured correctly. See https://example.com/setup?token=secret\n';
+test('returns a canonical SUID diagnostic without paths or URLs', () => {
+  const stderr = '[1:0100/000000.000000:FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I\'m aborting now. You need to make sure that /tmp/chrome-sandbox is owned by root and has mode 4755.\n';
 
-  const output = publicSmokeDiagnostics(stderr);
-  assert.match(output, /SUID sandbox helper binary/);
-  assert.match(output, /\[redacted-url\]/);
-  assert.doesNotMatch(output, /token=secret/);
+  assert.equal(
+    publicSmokeDiagnostics(stderr),
+    'The SUID sandbox helper binary is not configured correctly; it must be owned by root and have mode 4755.',
+  );
+});
+
+test('drops forged renderer text containing sandbox keywords and secrets', () => {
+  const stderr = '[1] INFO:CONSOLE:1 "FATAL: chrome-sandbox session-secret-123"\n[1] INFO:CONSOLE:1 "No usable sandbox session-secret-123"\n';
+
+  assert.equal(publicSmokeDiagnostics(stderr), '');
+});
+
+test('canonicalizes the native zygote namespace failure', () => {
+  const stderr = '[1:0100/000000.000000:FATAL:content/browser/zygote_host/zygote_host_impl_linux.cc:228] Zygote process exited prematurely with exit code 1\n';
+
+  assert.equal(publicSmokeDiagnostics(stderr), 'Chromium zygote exited prematurely during sandbox startup.');
+});
+
+test('canonicalizes the namespace permission failure', () => {
+  const stderr = 'Failed to move to new namespace: PID namespaces supported, Network namespace supported, but failed: errno = Operation not permitted\n';
+
+  assert.equal(publicSmokeDiagnostics(stderr), 'Chromium could not create a sandbox namespace: Operation not permitted.');
 });
 
 test('drops remote renderer logs and credential-like text', () => {
