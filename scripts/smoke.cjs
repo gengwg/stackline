@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke-profile.cjs');
+const { publicSmokeDiagnostics } = require('./smoke-diagnostics.cjs');
 
 const root = path.resolve(__dirname, '..');
 const isPackaged = process.argv[2] !== undefined;
@@ -89,6 +90,8 @@ child.on('close', (code, signal) => {
   }
 
   if (failure !== null) {
+    const diagnostics = publicSmokeDiagnostics(stderr);
+    if (diagnostics !== '') console.error(diagnostics);
     console.error(failure.message);
     process.exitCode = 1;
   } else if (succeeded) {
