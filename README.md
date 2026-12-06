@@ -4,6 +4,10 @@ Stackline is an independent, open-source Linux desktop shell for [Substack](http
 
 Stackline is not affiliated with or endorsed by Substack. It does not use private APIs, scrape posts, collect telemetry, or read your cookies.
 
+## Screenshots
+
+![Stackline displaying the Substack home page with its desktop navigation toolbar](docs/images/stackline-home.png)
+
 ## Features
 
 - Official Substack web app in a dedicated window.
@@ -43,6 +47,8 @@ stackline
 ```
 
 ## Sign in
+
+![The Substack sign-in dialog inside Stackline, including the password sign-in option](docs/images/stackline-sign-in.png)
 
 Use **Sign in with password** on Substack's sign-in page. Stackline does not implement a separate login form and never sees your credentials.
 
