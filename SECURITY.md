@@ -33,7 +33,7 @@ Do not paste cookies into issues or support requests. A Substack session cookie 
 - `npm run test:signatures`
 - Review dependency and lockfile changes, including install-script changes.
 - Check the final file set for credentials, private information, full URLs containing sensitive query data, and unexpected binaries.
-- Never fix a Chromium sandbox failure by shipping `--no-sandbox`.
+- Never fix a Chromium sandbox failure by shipping `--no-sandbox`. CI uses a root-owned 4755 `chrome-sandbox` helper for hosts that cannot use the user-namespace path.
 
 Ubuntu 24.04 and newer may use the installed AppArmor profile. The clean-container test cannot exercise the host's AppArmor policy or a direct FUSE-mounted AppImage launch; it tests the AppImage's supported extract-and-run mode. Verify both host-specific paths on a real supported desktop before a stable release.
 
