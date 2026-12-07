@@ -38,6 +38,18 @@ test('drops remote renderer logs and credential-like text', () => {
   assert.equal(output, 'No usable sandbox');
 });
 
+test('reports only the source location for an unrecognized native fatal error', () => {
+  const stderr = '[9:1207/032700.000000:FATAL:ui/ozone/platform/example.cc:42] renderer controlled text and session-secret-123\n';
+
+  assert.equal(publicSmokeDiagnostics(stderr), 'Chromium native fatal error at ui/ozone/platform/example.cc:42.');
+});
+
+test('accepts a log prefix on the namespace permission failure', () => {
+  const stderr = '[9] Failed to move to new namespace: PID namespaces supported, Network namespace supported, but failed: errno = Operation not permitted\n';
+
+  assert.equal(publicSmokeDiagnostics(stderr), 'Chromium could not create a sandbox namespace: Operation not permitted.');
+});
+
 test('returns an empty string without actionable sandbox failures', () => {
   assert.equal(publicSmokeDiagnostics('[1] ordinary renderer warning\n'), '');
   assert.equal(publicSmokeDiagnostics(''), '');

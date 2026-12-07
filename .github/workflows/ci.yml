@@ -38,7 +38,7 @@ jobs:
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
       - name: Run application smoke test
-        run: xvfb-run -a npm run test:smoke
+        run: npm run test:container
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Verify registry signatures
@@ -52,7 +52,7 @@ jobs:
           sudo chown root:root dist/linux-unpacked/chrome-sandbox
           sudo chmod 4755 dist/linux-unpacked/chrome-sandbox
       - name: Run packaged application smoke test
-        run: xvfb-run -a node scripts/smoke.cjs dist/linux-unpacked/stackline
+        run: npm run test:container:packaged
       - name: Test installed Debian package and AppImage
         run: npm run test:installed
       - name: Upload Linux packages

@@ -90,6 +90,42 @@ npm start
 
 Dependency lifecycle scripts are disabled in `.npmrc`. The explicit `install.js` command downloads Electron's binary and verifies it against the checksums shipped in the Electron package. No other dependency install script is approved.
 
+### Chromium sandbox setup on affected hosts
+
+Electron first tries user namespaces. Check whether they work on your host:
+
+```bash
+unshare --user true
+```
+
+If that command fails and Electron exits with `SIGTRAP` or says `chrome-sandbox` must be owned by root with mode 4755, explicitly configure the downloaded helper after reviewing these commands:
+
+```bash
+sudo chown root:root node_modules/electron/dist/chrome-sandbox
+sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+```
+
+After `npm run dist`, first verify the artifact metadata, then configure the packaged helper and run its smoke test separately:
+
+```bash
+npm run test:artifacts
+sudo chown root:root dist/linux-unpacked/chrome-sandbox
+sudo chmod 4755 dist/linux-unpacked/chrome-sandbox
+node scripts/smoke.cjs dist/linux-unpacked/stackline
+```
+
+`npm run test:package` and `npm run verify` combine these checks and expect the default user-namespace mode, so use the split commands above on SUID-only hosts. These steps are never run implicitly by the project. Do not use `--no-sandbox` to bypass the failure. Installed Debian packages select the correct mode in their post-install script.
+
+With Docker available, you can instead run the development and packaged startup checks in the same controlled Ubuntu 24.04 environment used by CI:
+
+```bash
+npm run test:container
+npm run test:artifacts
+npm run test:container:packaged
+```
+
+The container tests use the capabilities Chromium needs for its sandbox. They do not use `--no-sandbox` or change host-level helper ownership.
+
 ## Verify and package
 
 ```bash
