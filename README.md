@@ -124,7 +124,7 @@ npm run test:artifacts
 npm run test:container:packaged
 ```
 
-The container tests use the capabilities Chromium needs for its sandbox. They do not use `--no-sandbox` or change host-level helper ownership.
+The container tests use the capabilities Chromium needs for its sandbox. They do not use `--no-sandbox` or change host-level helper ownership. Startup checks load a local fixture by default, so they do not depend on live Substack availability; normal application use still defaults to `https://substack.com/`.
 
 ## Verify and package
 

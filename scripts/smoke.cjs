@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke-profile.cjs');
+const { getExpectedContentHostname } = require('../src/main/home-url');
 const { publicSmokeDiagnostics } = require('./smoke-diagnostics.cjs');
 const { evaluateSmokeClose, shouldForceKillAfterTimeout } = require('./smoke-lifecycle.cjs');
 
 const root = path.resolve(__dirname, '..');
 const isPackaged = process.argv[2] !== undefined;
+const expectedContentHostname = getExpectedContentHostname(process.env);
 const electronPath = isPackaged ? path.resolve(process.argv[2]) : require('electron');
 const { env, profileDirectory } = createIsolatedSmokeEnvironment();
 const hasDisplay = Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
@@ -88,7 +90,7 @@ function inspectMainStdout(chunk) {
 
   for (const line of lines) {
     if (line === 'stackline:window-ready') sawWindow = true;
-    if (line === 'stackline:content-loaded:substack.com') sawContent = true;
+    if (line === `stackline:content-loaded:${expectedContentHostname}`) sawContent = true;
     if (line === 'stackline:toolbar-loaded') sawToolbar = true;
   }
 

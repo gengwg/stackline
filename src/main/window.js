@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { BaseWindow, WebContentsView, ipcMain, shell } = require('electron');
 
+const { getHomeUrl } = require('./home-url');
 const { calculateViewBounds } = require('./layout');
 const {
   isSuccessfulMainFrameResponse,
@@ -17,7 +18,7 @@ const {
   isTrustedToolbarUrl,
 } = require('./security-policy');
 
-const HOME_URL = 'https://substack.com/';
+const HOME_URL = getHomeUrl(process.env);
 const TOOLBAR_HEIGHT = 48;
 const NAVIGATE_CHANNEL = 'stackline:navigate';
 const STATE_CHANNEL = 'stackline:navigation-state';
