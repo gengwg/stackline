@@ -116,6 +116,16 @@ node scripts/smoke.cjs dist/linux-unpacked/stackline
 
 `npm run test:package` and `npm run verify` combine these checks and expect the default user-namespace mode, so use the split commands above on SUID-only hosts. These steps are never run implicitly by the project. Do not use `--no-sandbox` to bypass the failure. Installed Debian packages select the correct mode in their post-install script.
 
+With Docker available, you can instead run the development and packaged startup checks in the same controlled Ubuntu 24.04 environment used by CI:
+
+```bash
+npm run test:container
+npm run test:artifacts
+npm run test:container:packaged
+```
+
+The container tests use the capabilities Chromium needs for its sandbox. They do not use `--no-sandbox` or change host-level helper ownership.
+
 ## Verify and package
 
 ```bash

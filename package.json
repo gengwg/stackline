@@ -21,6 +21,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "test:smoke": "node scripts/smoke.cjs",
+    "test:container": "node scripts/test-container.cjs",
+    "test:container:packaged": "node scripts/test-container.cjs --packaged",
     "test:artifacts": "node --test test/package.test.cjs",
     "test:package": "npm run test:artifacts && node scripts/smoke.cjs dist/linux-unpacked/stackline",
     "test:installed": "node scripts/test-installed.cjs",
