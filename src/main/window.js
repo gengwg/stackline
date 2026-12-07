@@ -4,6 +4,11 @@ const path = require('node:path');
 const { BaseWindow, WebContentsView, ipcMain, shell } = require('electron');
 
 const { calculateViewBounds } = require('./layout');
+const {
+  isSuccessfulMainFrameResponse,
+  popupNavigationOptions,
+  shouldHandleExternalNavigation,
+} = require('./navigation-policy');
 const { TOOLBAR_URL } = require('./toolbar-protocol');
 const {
   classifyUrl,
@@ -66,6 +71,7 @@ function createStacklineWindow() {
   let loading = true;
   let errorMessage = '';
   let closed = false;
+  let lastResponseCode = null;
 
   function layout() {
     const { width, height } = window.getContentBounds();
@@ -99,11 +105,12 @@ function createStacklineWindow() {
     sendState();
   }
 
-  function load(url) {
+  function load(url, options = {}) {
     errorMessage = '';
     loading = true;
+    lastResponseCode = null;
     sendState();
-    content.webContents.loadURL(url).catch(() => {
+    content.webContents.loadURL(url, options).catch(() => {
       showError('Substack could not be loaded. Check your connection and retry.');
     });
   }
@@ -157,6 +164,8 @@ function createStacklineWindow() {
   }
 
   function guardNavigation(event, url) {
+    if (!shouldHandleExternalNavigation(event.isMainFrame)) return;
+
     const classification = classifyUrl(url);
     if (classification === 'app') return;
 
@@ -183,13 +192,23 @@ function createStacklineWindow() {
   toolbar.webContents.on('did-finish-load', () => {
     console.log('stackline:toolbar-loaded');
   });
+  toolbar.webContents.on('render-process-gone', () => {
+    console.log('stackline:toolbar-crashed');
+    if (!closed) window.close();
+  });
 
   content.webContents.on('will-navigate', guardNavigation);
   content.webContents.on('will-redirect', guardNavigation);
-  content.webContents.setWindowOpenHandler(({ url }) => {
-    const classification = classifyUrl(url);
-    if (classification === 'app') load(url);
-    if (classification === 'external') openExternal(url);
+  content.webContents.setWindowOpenHandler((details) => {
+    const navigation = popupNavigationOptions(details);
+    if (navigation.externalPostBlocked || navigation.invalidPostBody) {
+      showError('Blocked an unsafe or unsupported form submission.');
+      return { action: 'deny' };
+    }
+
+    const classification = classifyUrl(navigation.url);
+    if (classification === 'app') load(navigation.url, navigation.options);
+    if (classification === 'external') openExternal(navigation.url);
     if (classification === 'blocked') showError('Blocked an unsafe or unsupported link.');
     return { action: 'deny' };
   });
@@ -197,6 +216,7 @@ function createStacklineWindow() {
   content.webContents.on('did-start-loading', () => {
     loading = true;
     errorMessage = '';
+    lastResponseCode = null;
     sendState();
   });
   content.webContents.on('did-stop-loading', () => {
@@ -204,7 +224,8 @@ function createStacklineWindow() {
     currentUrl = content.webContents.getURL();
     sendState();
   });
-  content.webContents.on('did-navigate', () => {
+  content.webContents.on('did-navigate', (event, url, httpResponseCode) => {
+    lastResponseCode = httpResponseCode;
     currentUrl = content.webContents.getURL();
     sendState();
   });
@@ -214,6 +235,12 @@ function createStacklineWindow() {
   });
   content.webContents.on('did-finish-load', () => {
     currentUrl = content.webContents.getURL();
+    if (!isSuccessfulMainFrameResponse(lastResponseCode)) {
+      console.log(`stackline:content-load-failed:${lastResponseCode === null ? 'unknown' : lastResponseCode}`);
+      showError('Substack returned an HTTP error. Try reloading.');
+      return;
+    }
+
     errorMessage = '';
     let hostname = 'unknown';
     try {

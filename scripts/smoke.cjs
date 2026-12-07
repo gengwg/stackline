@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke-profile.cjs');
 const { publicSmokeDiagnostics } = require('./smoke-diagnostics.cjs');
+const { evaluateSmokeClose, shouldForceKillAfterTimeout } = require('./smoke-lifecycle.cjs');
 
 const root = path.resolve(__dirname, '..');
 const isPackaged = process.argv[2] !== undefined;
@@ -25,6 +26,10 @@ let failure = null;
 let sawWindow = false;
 let sawContent = false;
 let sawToolbar = false;
+let shutdownStartedAt = null;
+let shutdownTimeout = null;
+let harnessForcedKill = false;
+const deliveredSignals = new Set();
 
 const child = spawn(command, args, {
   cwd: root,
@@ -35,7 +40,12 @@ const child = spawn(command, args, {
 
 function stop(signal) {
   if (Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) {
-    process.kill(-child.pid, signal);
+    try {
+      process.kill(-child.pid, signal);
+      deliveredSignals.add(signal);
+    } catch {
+      // The child can exit between the liveness check and signal delivery.
+    }
   }
 }
 
@@ -55,7 +65,16 @@ function finish(error) {
   }
 
   succeeded = true;
+  shutdownStartedAt = Date.now();
   stop('SIGTERM');
+  shutdownTimeout = setTimeout(() => {
+    const closed = child.exitCode !== null || child.signalCode !== null;
+    if (shouldForceKillAfterTimeout({ closed, elapsedMs: Date.now() - shutdownStartedAt, timeoutMs: 5000 })) {
+      console.error('Electron shutdown timed out; forcing termination.');
+      harnessForcedKill = true;
+      stop('SIGKILL');
+    }
+  }, 5000);
 }
 
 const timeout = setTimeout(() => {
@@ -82,6 +101,9 @@ child.stderr.on('data', (chunk) => {
 });
 child.on('error', (error) => finish(error));
 child.on('close', (code, signal) => {
+  settled = true;
+  clearTimeout(timeout);
+  clearTimeout(shutdownTimeout);
   try {
     cleanupSmokeProfile(profileDirectory);
   } catch {
@@ -89,16 +111,24 @@ child.on('close', (code, signal) => {
     failure = new Error('Could not remove the isolated smoke profile.');
   }
 
-  if (failure !== null) {
+  const outcome = evaluateSmokeClose({
+    code,
+    signal,
+    sawWindow,
+    sawContent,
+    sawToolbar,
+    harnessRequestedTermination: succeeded,
+    harnessForcedKill,
+    harnessDeliveredTermination: deliveredSignals.size > 0,
+  });
+
+  if (!outcome.ok || failure !== null) {
     const diagnostics = publicSmokeDiagnostics(stderr);
     if (diagnostics !== '') console.error(diagnostics);
-    console.error(failure.message);
+    console.error(failure === null ? outcome.reason : failure.message);
     process.exitCode = 1;
-  } else if (succeeded) {
-    console.log('Smoke test passed: toolbar, window, and Substack content started with an isolated profile.');
   } else {
-    console.error(`Electron exited before startup completed (code=${code}, signal=${signal}).`);
-    process.exitCode = 1;
+    console.log('Smoke test passed: toolbar, window, and Substack content started with an isolated profile.');
   }
 });
 

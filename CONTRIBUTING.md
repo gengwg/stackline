@@ -12,6 +12,8 @@ Keep Stackline small: it is a secure desktop shell for the official Substack web
 
 ## Verification
 
+If Electron exits with a SUID sandbox error on your host, follow **Chromium sandbox setup on affected hosts** in `README.md` before running application smoke tests. The setup is explicit and never replaced with `--no-sandbox`.
+
 Run the narrowest test for your change first, then:
 
 ```bash

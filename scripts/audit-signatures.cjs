@@ -25,7 +25,8 @@ function isAllowedExpiredKey(line) {
   ));
 }
 
-function evaluateSignatureAudit(status, output) {
+function evaluateSignatureAudit(status, output, signal = null) {
+  if (status === null || signal !== null) return { ok: false, usedKnownException: false };
   if (status === 0) return { ok: true, usedKnownException: false };
 
   const lines = output.split('\n').filter((line) => line.trim() !== '');
@@ -46,7 +47,7 @@ function main() {
   if (result.error) throw result.error;
 
   const output = `${result.stdout || ''}${result.stderr || ''}`;
-  const evaluation = evaluateSignatureAudit(result.status, output);
+  const evaluation = evaluateSignatureAudit(result.status, output, result.signal);
 
   if (!evaluation.ok) {
     process.stdout.write(output);

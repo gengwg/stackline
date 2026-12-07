@@ -42,6 +42,20 @@ test('rejects a different key or expiry for the known package', () => {
   assert.equal(evaluateSignatureAudit(1, output).ok, false);
 });
 
+test('rejects a null process status even when output matches the allowed exception', () => {
+  assert.equal(evaluateSignatureAudit(null, knownExpiredSignature).ok, false);
+});
+
+test('rejects explicit signal termination before evaluating output', () => {
+  assert.equal(evaluateSignatureAudit(1, knownExpiredSignature, 'SIGTERM').ok, false);
+  assert.equal(evaluateSignatureAudit(0, '', 'SIGKILL').ok, false);
+});
+
+test('rejects an incomplete signal-terminated audit', () => {
+  const output = 'npm ERR! code EEXPIREDSIGNATUREKEY\n';
+  assert.equal(evaluateSignatureAudit(null, output, 'SIGTERM').ok, false);
+});
+
 test('rejects the known exception when any other audit error is present', () => {
   const output = `${knownExpiredSignature}npm ERR! code EINVALIDSIGNATURE\n`;
   assert.equal(evaluateSignatureAudit(1, output).ok, false);
