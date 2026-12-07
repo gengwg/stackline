@@ -45,8 +45,14 @@ jobs:
         run: npm run test:signatures
       - name: Build Linux packages
         run: npm run dist
-      - name: Verify packages and packaged startup
-        run: npm run test:package
+      - name: Verify package structure
+        run: npm run test:artifacts
+      - name: Configure packaged Chromium SUID sandbox for the CI host
+        run: |
+          sudo chown root:root dist/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 dist/linux-unpacked/chrome-sandbox
+      - name: Run packaged application smoke test
+        run: xvfb-run -a node scripts/smoke.cjs dist/linux-unpacked/stackline
       - name: Test installed Debian package and AppImage
         run: npm run test:installed
       - name: Upload Linux packages
