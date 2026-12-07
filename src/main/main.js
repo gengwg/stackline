@@ -94,6 +94,10 @@ function createTray() {
   }
 }
 
+process.on('SIGTERM', () => {
+  app.quit();
+});
+
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
