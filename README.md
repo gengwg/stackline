@@ -21,7 +21,7 @@ Stackline is not affiliated with or endorsed by Substack. It does not use privat
 
 ## Install
 
-Download the latest release asset for your architecture. Place `SHA256SUMS` in the same directory and verify the download:
+Download the AppImage or Debian package from the [latest release](https://github.com/gengwg/stackline/releases/latest). Place `SHA256SUMS` in the same directory and verify the download:
 
 ```bash
 sha256sum -c SHA256SUMS
@@ -44,7 +44,7 @@ If your environment has `libfuse2` but does not expose `/dev/fuse`, use `./stack
 ### Debian, Ubuntu, and compatible distributions
 
 ```bash
-sudo apt install /absolute/path/to/stackline_0.1.0_amd64.deb
+sudo apt install /absolute/path/to/stackline_<version>_amd64.deb
 stackline
 ```
 
