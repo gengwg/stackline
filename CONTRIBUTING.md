@@ -27,6 +27,8 @@ npm run test:signatures
 
 Run `npm run test:installed` before changing packaging, sandbox, or Linux dependency configuration. Do not patch a failing test to match a code change without tracing the broken assumption.
 
+Regenerate the shared SVG and PNG icon with `npm run assets:icon` after changing its geometry. This requires ImageMagick `convert`; `test/icon.test.js` verifies the rendered pixels.
+
 ## Proposing features
 
 Explain the user need and why the official web app or PWA cannot meet it. Offline reading, private APIs, writing tools, feed aggregation, and account automation are outside the project's current scope. Features that require broader browser permissions need an explicit threat-model update and focused abuse-case tests.
