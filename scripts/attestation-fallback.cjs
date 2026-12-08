@@ -24,7 +24,7 @@ function verifyAttestationFallback(output, fetchDocument = fetchAttestationDocum
   const match = MALFORMED_OK.exec(output);
   if (match === null) return false;
 
-  const result = fetchDocument(`https://registry.npmjs.org/-/npm/v1/attestations/${match[1]}`);
+  const result = fetchDocument(`https://registry.npmjs.org/-/npm/v1/attestations/${match[1]}?stackline-audit=${Date.now()}`);
   if (result.status !== 0 || result.signal != null) return false;
 
   try {
