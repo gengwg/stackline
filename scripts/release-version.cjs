@@ -14,7 +14,7 @@ function releaseVersionFromTag(tag) {
 
 if (require.main === module) {
   const version = releaseVersionFromTag(process.argv[2]);
-  const result = spawnSync('npm', ['version', version, '--no-git-tag-version'], { stdio: 'inherit' });
+  const result = spawnSync('npm', ['version', version, '--no-git-tag-version', '--allow-same-version'], { stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exitCode = result.status || 1;
   else console.log(`Applied release version ${version} from ${process.argv[2]}.`);
