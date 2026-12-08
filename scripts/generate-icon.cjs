@@ -37,6 +37,7 @@ const result = spawnSync('convert', [
   '-stroke', foreground,
   '-strokewidth', '42',
   '-draw', drawBars,
+  '-strip',
   '-define', 'png:compression-filter=0',
   `PNG32:${pngPath}`,
 ], { stdio: 'inherit' });
