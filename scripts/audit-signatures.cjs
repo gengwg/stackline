@@ -1,6 +1,8 @@
 'use strict';
 
 const { spawnSync } = require('node:child_process');
+const { runSignatureAudit } = require('./signature-retry.cjs');
+const { shouldAttemptAttestationFallback, verifyAttestationFallback } = require('./attestation-fallback.cjs');
 
 const lockfile = require('../package-lock.json');
 
@@ -43,11 +45,18 @@ function evaluateSignatureAudit(status, output, signal = null) {
 }
 
 function main() {
-  const result = spawnSync('npm', ['audit', 'signatures'], { encoding: 'utf8' });
+  const result = runSignatureAudit(() => spawnSync('npm', ['audit', 'signatures'], { encoding: 'utf8' }), {
+    onRetry: (attempt) => console.log(`Retrying registry signature audit (attempt ${attempt} of 3).`),
+  });
   if (result.error) throw result.error;
 
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   const evaluation = evaluateSignatureAudit(result.status, output, result.signal);
+
+  if (!evaluation.ok && shouldAttemptAttestationFallback(result, output) && verifyAttestationFallback(output)) {
+    console.log('Registry signature audit passed after direct attestation verification.');
+    return;
+  }
 
   if (!evaluation.ok) {
     process.stdout.write(output);

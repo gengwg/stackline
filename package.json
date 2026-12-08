@@ -27,7 +27,7 @@
     "test:package": "npm run test:artifacts && node scripts/smoke.cjs dist/linux-unpacked/stackline",
     "test:installed": "node scripts/test-installed.cjs",
     "test:signatures": "node scripts/audit-signatures.cjs",
-    "dist": "electron-builder --linux AppImage deb --publish never && cd dist && sha256sum stackline-*-x86_64.AppImage stackline_*_amd64.deb > SHA256SUMS",
+    "dist": "electron-builder --linux AppImage deb --publish never && node scripts/write-checksums.cjs",
     "verify": "npm test && npm run test:smoke && npm run test:package"
   },
   "devDependencies": {
@@ -36,6 +36,9 @@
     "electron-builder": "26.18.0"
   },
   "overrides": {
-    "tar": "8.1.3"
+    "tar": "8.1.3",
+    "tiny-async-pool": {
+      "semver": "5.7.2"
+    }
   }
 }

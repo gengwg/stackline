@@ -83,6 +83,10 @@ test('ships SHA-256 checksums matching both release artifacts', () => {
   assert.equal(fs.existsSync(checksumsPath), true, 'Missing dist/SHA256SUMS');
   const checksums = fs.readFileSync(checksumsPath, 'utf8');
 
+  const expectedNames = [path.basename(appImage), path.basename(deb)].sort();
+  const actualNames = checksums.trim().split('\n').filter(Boolean).map((line) => line.split(/\s+/).pop()).sort();
+  assert.deepEqual(actualNames, expectedNames, 'SHA256SUMS must contain only the current version artifacts.');
+
   for (const artifact of [appImage, deb]) {
     const hash = crypto.createHash('sha256').update(fs.readFileSync(artifact)).digest('hex');
     assert.equal(checksums.includes(`${hash}  ${path.basename(artifact)}`), true, `Checksum mismatch for ${artifact}`);

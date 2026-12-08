@@ -39,9 +39,11 @@ Ubuntu 24.04 and newer may use the installed AppArmor profile. The clean-contain
 
 ## Dependency decisions
 
-Reviewed 2026-12-06:
+Reviewed 2026-12-06 and 2026-12-08:
 
 - The `tar` override is pinned to 8.1.3 to remove a high-severity advisory. electron-builder declares a 7.x range, but Stackline's packaging path uses the promise-based `create`/`extract` APIs retained by 8.x. AppImage/deb builds, artifact tests, packaged startup, and clean installation are the compatibility checks. Remove the override when upstream supports a fixed release.
+- `tiny-async-pool` is pinned to `semver` 5.7.2 to avoid stale or incomplete attestation metadata for 5.7.3. No `@electron/get` override remains, so `global-agent` keeps its required `semver` 7.x range. This is a registry-metadata remediation, not an audit-signature exception.
 - Remaining moderate `glob`/`minimatch` advisories are confined to electron-builder's development and packaging dependencies, which are not shipped in `app.asar`. Stackline gives them controlled paths and patterns, not remote input. Do not use the suggested forced downgrade of electron-builder; review these advisories again with every builder update.
 - npm registry signatures are checked in CI. The only accepted error is the npm registry key `SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA` expiring at `2025-01-29T00:00:00.000Z`, and only for package names and versions present in the lockfile. Any other signature error fails the check. Lockfile integrity hashes remain enforced.
+- Explicit network/fetch failures are retried up to three attempts with bounded backoff. Malformed responses and persistent fetch failures still fail closed, and signature errors or signal terminations are never retried. A malformed plain-text `OK` attestation response is independently fetched with `Cache-Control: no-cache` and accepted only when its JSON contains non-empty attestation bundles.
 - Linux packages are not code-signed. `SHA256SUMS` detects corruption but authenticates downloads only when the manifest itself comes from the trusted release location.
