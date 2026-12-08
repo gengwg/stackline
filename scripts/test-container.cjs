@@ -17,8 +17,22 @@ const containerScript = `
     libatspi2.0-0t64 libuuid1 libsecret-1-0 libasound2t64 libgbm1 libdrm2 \
     xvfb xauth nodejs >/dev/null
   install -d -o ubuntu -g ubuntu ${home}
+
+  node /src/scripts/local-substack-fixture.cjs > /tmp/stackline-fixture.log 2>&1 &
+  fixture_pid=$!
+  trap 'kill $fixture_pid 2>/dev/null || true' EXIT
+  fixture_ready=0
+  for attempt in $(seq 1 20); do
+    if node -e "require('node:http').get('http://127.0.0.1:8080/', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"; then
+      fixture_ready=1
+      break
+    fi
+    sleep 0.25
+  done
+  if [ "$fixture_ready" -ne 1 ]; then exit 1; fi
+
   set +e
-  su ubuntu -c 'HOME=${home} timeout 40 node /src/scripts/smoke.cjs ${smokeArguments}'
+  su ubuntu -c 'HOME=${home} ELECTRON_DISABLE_GPU=1 STACKLINE_SMOKE_URL=http://127.0.0.1:8080/ timeout 40 node /src/scripts/smoke.cjs ${smokeArguments}'
   status=$?
   set -e
   printf 'container smoke status=%s mode=${packaged ? 'packaged' : 'development'}\n' "$status"
