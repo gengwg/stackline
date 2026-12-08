@@ -5,6 +5,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: false
+        type: string
+        default: ''
+    outputs:
+      artifact_id:
+        description: Immutable ID of the verified Linux package artifact.
+        value: ${{ jobs.test-and-package.outputs.artifact_id }}
 
 permissions:
   contents: read
@@ -15,6 +25,8 @@ concurrency:
 
 jobs:
   test-and-package:
+    outputs:
+      artifact_id: ${{ steps.upload-linux-packages.outputs.artifact-id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -27,6 +39,9 @@ jobs:
         with:
           node-version: 22.22.1
           cache: npm
+      - name: Apply release tag version
+        if: inputs.release_tag != ''
+        run: node scripts/release-version.cjs "${{ inputs.release_tag }}"
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
       - name: Install the checksummed Electron binary
@@ -58,6 +73,7 @@ jobs:
       - name: Test installed Debian package and AppImage
         run: npm run test:installed
       - name: Upload Linux packages
+        id: upload-linux-packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stackline-linux-x64

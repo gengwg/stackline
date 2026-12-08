@@ -29,6 +29,17 @@ Run `npm run test:installed` before changing packaging, sandbox, or Linux depend
 
 Regenerate the shared SVG and PNG icon with `npm run assets:icon` after changing its geometry. This requires ImageMagick `convert`; `test/icon.test.js` verifies the rendered pixels.
 
+## Releases
+
+After the release workflow is on `main` and its CI is green, tag the intended commit with a stable version and push the tag:
+
+```bash
+git tag v0.1.3
+git push origin v0.1.3
+```
+
+The release workflow validates the tag, applies its version only in the CI workspace, runs the complete verification suite, and publishes the AppImage, Debian package, and SHA256SUMS with GitHub-generated notes. No version-bump PR is needed and the tag job does not modify `main`. A rerun uploads the same verified assets without replacing the release body.
+
 ## Proposing features
 
 Explain the user need and why the official web app or PWA cannot meet it. Offline reading, private APIs, writing tools, feed aggregation, and account automation are outside the project's current scope. Features that require broader browser permissions need an explicit threat-model update and focused abuse-case tests.

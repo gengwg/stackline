@@ -1,0 +1,61 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified Linux packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: dist
+      - name: Verify release checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          expected="$(printf 'stackline-%s-x86_64.AppImage\nstackline_%s_amd64.deb\n' "$VERSION" "$VERSION" | sort)"
+          actual="$(awk '{print $2}' dist/SHA256SUMS | sort)"
+          test "$actual" = "$expected"
+          cd dist && sha256sum -c SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APPIMAGE="dist/stackline-${VERSION}-x86_64.AppImage"
+          DEB="dist/stackline_${VERSION}_amd64.deb"
+
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" \
+              "${APPIMAGE}" \
+              "${DEB}" \
+              dist/SHA256SUMS \
+              --repo "${GH_REPO}" \
+              --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              "${APPIMAGE}" \
+              "${DEB}" \
+              dist/SHA256SUMS \
+              --repo "${GH_REPO}" \
+              --verify-tag \
+              --title "Stackline ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
