@@ -19,6 +19,7 @@
   },
   "scripts": {
     "start": "electron .",
+    "assets:icon": "node scripts/generate-icon.cjs",
     "test": "node --test test/*.test.js",
     "test:smoke": "node scripts/smoke.cjs",
     "test:container": "node scripts/test-container.cjs",
