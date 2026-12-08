@@ -25,6 +25,20 @@ test('accepts only valid attestation JSON with non-empty bundles', () => {
   assert.equal(result, true);
 });
 
+test('adds a unique cache-busting query to bypass stale registry edges', () => {
+  let requestedUrl;
+  const result = verifyAttestationFallback(errorOutput, (url) => {
+    requestedUrl = url;
+    return {
+      status: 0,
+      stdout: JSON.stringify({ attestations: [{ bundle: { mediaType: 'application/vnd.dev.sigstore.bundle+json' } }] }),
+    };
+  });
+
+  assert.equal(result, true);
+  assert.match(requestedUrl, /electron-publish@26\.18\.0\?stackline-audit=\d+$/);
+});
+
 test('rejects malformed, empty, or failed fallback responses', () => {
   for (const response of [
     { status: 0, stdout: 'OK' },

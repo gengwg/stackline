@@ -53,9 +53,13 @@ function main() {
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   const evaluation = evaluateSignatureAudit(result.status, output, result.signal);
 
-  if (!evaluation.ok && shouldAttemptAttestationFallback(result, output) && verifyAttestationFallback(output)) {
-    console.log('Registry signature audit passed after direct attestation verification.');
-    return;
+  if (!evaluation.ok && shouldAttemptAttestationFallback(result, output)) {
+    console.log('Verifying attestation document directly after a malformed registry response.');
+    if (verifyAttestationFallback(output)) {
+      console.log('Registry signature audit passed after direct attestation verification.');
+      return;
+    }
+    console.error('Direct attestation verification failed.');
   }
 
   if (!evaluation.ok) {
