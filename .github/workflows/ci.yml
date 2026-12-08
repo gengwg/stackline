@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -27,6 +33,9 @@ jobs:
         with:
           node-version: 22.22.1
           cache: npm
+      - name: Apply release tag version
+        if: inputs.release_tag != ''
+        run: node scripts/release-version.cjs "${{ inputs.release_tag }}"
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
       - name: Install the checksummed Electron binary
