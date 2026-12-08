@@ -24,7 +24,7 @@ Do not paste cookies into issues or support requests. A Substack session cookie 
 
 ## Release automation
 
-Stable `vX.Y.Z` tags are the release source of truth. The release workflow applies the tag version only in its CI workspace and never commits it back to `main`. The publish job runs only after the complete reusable CI workflow succeeds, receives the sole `contents: write` permission, verifies `SHA256SUMS`, and uploads only the tag's AppImage, Debian package, and checksum manifest. A rerun replaces those assets without replacing the release body.
+Stable `vX.Y.Z` tags are the release source of truth. The release workflow applies the tag version only in its CI workspace and never commits it back to `main`. The publish job runs only after the complete reusable CI workflow succeeds, receives the sole `contents: write` permission, downloads the verified job's immutable artifact ID, requires exact tag-versioned filenames and `SHA256SUMS`, and uploads only the tag's AppImage, Debian package, and checksum manifest. A rerun replaces those assets without replacing the release body.
 
 ## Release checklist
 

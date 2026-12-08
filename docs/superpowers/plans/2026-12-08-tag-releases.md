@@ -27,6 +27,6 @@
 - [ ] Write `releaseVersionFromTag(tag)` tests for valid stable tags and malformed, leading-zero, and prerelease inputs. Run them and watch them fail before implementation.
 - [ ] Implement the pure parser and a CLI that runs `npm version <version> --no-git-tag-version` only after validation. Run the focused and full unit suites.
 - [ ] Add optional `release_tag` to `workflow_call` and apply it before dependency installation. Normal CI receives no tag and is unchanged.
-- [ ] Add `release.yml` for stable tags: reusable CI, artifact download with the pinned v4.3.0 action SHA, checksum verification, and a `contents: write` publish job using `gh release create --generate-notes`. On rerun, upload the same verified assets with `--clobber` without replacing the release body.
+- [ ] Add `release.yml` for stable tags: reusable CI, artifact download by the verified job's immutable artifact ID with the pinned v4.3.0 action SHA, exact tag-versioned filename and checksum verification, and a `contents: write` publish job using `gh release create --generate-notes`. Use a broad `v*.*.*` trigger with the parser as the strict second gate. On rerun, upload the same verified assets with `--clobber` without replacing the release body.
 - [ ] Document tag-based releases in `CONTRIBUTING.md`.
 - [ ] Parse both YAML files, run the full unit and artifact suites, inspect the final diff, and request an independent workflow/security review before opening the PR.

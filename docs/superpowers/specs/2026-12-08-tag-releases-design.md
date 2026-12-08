@@ -11,6 +11,8 @@ Make a pushed `vX.Y.Z` tag the release source of truth. CI applies that version 
 - Publish only after all tests, startup checks, installation checks, and checksum verification pass.
 - Keep `contents: write` permission limited to the publish job.
 - Use GitHub-generated release notes and support rerunning a failed upload without overwriting an existing release body.
+- Bind publication to the immutable artifact ID produced by the verified job so publish-only reruns use the same bundle.
+- Use a broad `v*.*.*` trigger followed by strict parser validation, and require exact tag-versioned filenames at the publish boundary.
 
 ## Non-goals
 
