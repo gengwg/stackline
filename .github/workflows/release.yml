@@ -26,6 +26,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact_id }}
           path: dist
+          merge-multiple: true
       - name: Verify release checksums
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
