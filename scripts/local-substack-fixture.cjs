@@ -8,7 +8,23 @@ function createSubstackFixtureServer() {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
     });
-    response.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Substack</title></head><body><main><h1>Local startup fixture</h1><p>Stackline startup test content.</p></main></body></html>');
+    response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Substack</title></head><body><main>
+      <h1>Local startup fixture</h1><p>Stackline startup test content.</p>
+      <input id="plain-input" aria-label="Draft" type="text">
+      <div id="plain-editor" contenteditable="true"></div>
+      <div id="open-host"></div>
+      <closed-editor id="closed-host"></closed-editor>
+      <div id="closed-plain"></div>
+      <iframe id="child-frame" srcdoc="<input id='frame-input'>"></iframe>
+      <script>
+        for (const [id, mode] of [['open-host', 'open'], ['closed-host', 'closed'], ['closed-plain', 'closed']]) {
+          const input = document.createElement('input');
+          document.getElementById(id).attachShadow({ mode }).appendChild(input);
+          if (id === 'closed-host') window.closedInput = input;
+          if (id === 'closed-plain') window.closedPlainInput = input;
+        }
+      </script>
+    </main></body></html>`);
   });
 }
 

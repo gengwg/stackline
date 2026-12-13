@@ -46,6 +46,7 @@ function isTrustedToolbarUrl(value, expectedUrl) {
 module.exports = {
   classifyUrl,
   isNavigationAction,
+  parseHttpsUrl,
   isPermissionAllowed,
   isSubstackHostname,
   isTrustedToolbarUrl,

@@ -10,7 +10,7 @@ Security issues in Stackline's main process, preload bridge, navigation policy, 
 
 ## Trust boundaries
 
-1. **Substack remote content to Electron.** The content view is sandboxed, context-isolated, and has no Node integration, preload, developer tools, or `<webview>` support.
+1. **Substack remote content to Electron.** The content view is sandboxed, context-isolated, and has no Node integration, preload, developer tools, or `<webview>` support. Letter shortcuts use a fixed main-process expression that returns only whether focus is editable. Remote pages cannot supply expressions or actions through this path.
 2. **Remote content to the operating system.** Only valid default-port HTTPS URLs can open in the system browser. Other schemes and credential-bearing URLs are blocked. URLs are passed directly to Electron's `shell.openExternal`, never to a command shell.
 3. **Remote content to browser permissions.** Permissions are denied by default. Only notifications requested by an HTTPS Substack origin are allowed.
 4. **Local toolbar to main process.** IPC requires the exact toolbar `WebContents` and `stackline://toolbar/index.html` sender URL. Only five navigation actions are accepted.
@@ -18,7 +18,9 @@ Security issues in Stackline's main process, preload bridge, navigation policy, 
 
 ## Credentials and personal data
 
-Stackline has no account backend, analytics, crash reporting, or telemetry. It does not inspect cookies, passwords, page content, or subscriber data. Chromium stores the session in the local `persist:substack` partition. Packaged builds enable Chromium cookie encryption; protection depends on the user's desktop keyring and operating-system account.
+Stackline has no account backend, analytics, crash reporting, or telemetry. It does not inspect cookies, passwords, or subscriber data. The shortcut focus check returns a boolean, not page content. Chromium stores the session in the local `persist:substack` partition. Packaged builds enable Chromium cookie encryption; protection depends on the user's desktop keyring and operating-system account.
+
+The optional default-publication setting stores only a validated HTTPS publication origin in `stackline-settings.json` under Electron's user-data directory. It contains no cookies, draft paths, or account identifiers.
 
 Do not paste cookies into issues or support requests. A Substack session cookie grants account access and must be treated like a password.
 
@@ -30,6 +32,7 @@ Stable `vX.Y.Z` tags are the release source of truth. The release workflow appli
 
 - `npm test`
 - `npm run test:smoke`
+- `npm run test:smoke:shortcuts`
 - `npm run dist`
 - `npm run test:package`
 - `npm run test:installed`

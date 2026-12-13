@@ -1,10 +1,13 @@
 'use strict';
 
 const path = require('node:path');
-const { BaseWindow, WebContentsView, ipcMain, shell } = require('electron');
+const { BaseWindow, WebContentsView, dialog, ipcMain, shell } = require('electron');
 
+const { isEditableTarget } = require('./editable-target');
 const { getHomeUrl } = require('./home-url');
 const { calculateViewBounds } = require('./layout');
+const { normalizePublicationOrigin } = require('./publication-store');
+const { createShortcutMatcher, requiresEditableCheck } = require('./shortcuts');
 const {
   isSuccessfulMainFrameResponse,
   popupNavigationOptions,
@@ -23,7 +26,7 @@ const TOOLBAR_HEIGHT = 48;
 const NAVIGATE_CHANNEL = 'stackline:navigate';
 const STATE_CHANNEL = 'stackline:navigation-state';
 
-function createStacklineWindow() {
+function createStacklineWindow({ publicationStore }) {
   const window = new BaseWindow({
     width: 1100,
     height: 800,
@@ -73,6 +76,14 @@ function createStacklineWindow() {
   let errorMessage = '';
   let closed = false;
   let lastResponseCode = null;
+  const shortcutMatcher = createShortcutMatcher();
+  let shortcutGeneration = 0;
+  let shortcutQueue = Promise.resolve();
+
+  function resetShortcuts() {
+    shortcutGeneration += 1;
+    shortcutMatcher.reset();
+  }
 
   function layout() {
     const { width, height } = window.getContentBounds();
@@ -107,6 +118,7 @@ function createStacklineWindow() {
   }
 
   function load(url, options = {}) {
+    resetShortcuts();
     errorMessage = '';
     loading = true;
     lastResponseCode = null;
@@ -125,6 +137,77 @@ function createStacklineWindow() {
     shell.openExternal(url).catch(() => {
       showError('The link could not be opened in your browser.');
     });
+  }
+
+  function showDialog(options) {
+    if (closed) return;
+    dialog.showMessageBox(window, { buttons: ['Close'], noLink: true, ...options }).catch(() => {});
+  }
+
+  function showShortcuts() {
+    showDialog({
+      title: 'Stackline shortcuts',
+      message: 'Keyboard shortcuts',
+      detail: [
+        'n — New post for your default publication',
+        'g then d — Default publication dashboard',
+        'g then h — Substack Home',
+        'g then e — Explore',
+        'g then b — Saved',
+        'g then a — Activity',
+        '? — Show this guide',
+        '',
+        'Ctrl+, — Use the current publication as your default',
+        'Alt+Left / Alt+Right — Back / Forward',
+        'Ctrl+R — Reload',
+        'Alt+Home — Home',
+        'Ctrl+O — Open current page in your browser',
+        '',
+        'Letter shortcuts pause while you type. Complete g sequences within one second.',
+      ].join('\n'),
+    });
+  }
+
+  function setDefaultPublication() {
+    const publicationOrigin = normalizePublicationOrigin(currentUrl);
+    if (publicationOrigin === null) {
+      showDialog({
+        type: 'warning',
+        title: 'Default publication',
+        message: 'Open your publication before choosing it as the default.',
+        detail: 'Open https://your-publication.substack.com, then press Ctrl+, again.',
+      });
+      return;
+    }
+
+    try {
+      publicationStore.set(publicationOrigin);
+      showDialog({
+        title: 'Default publication',
+        message: `Default publication set to ${publicationOrigin}.`,
+        detail: 'n now starts a new draft for this publication.',
+      });
+    } catch {
+      showDialog({
+        type: 'error',
+        title: 'Default publication',
+        message: 'The default publication could not be saved. Check local storage permissions and retry.',
+      });
+    }
+  }
+
+  function openPublication(pathname) {
+    const publicationOrigin = publicationStore.get();
+    if (publicationOrigin === null) {
+      showDialog({
+        type: 'warning',
+        title: 'Default publication',
+        message: 'Choose a default publication before using author shortcuts.',
+        detail: 'Open your publication in Stackline, then press Ctrl+,.',
+      });
+      return;
+    }
+    load(`${publicationOrigin}${pathname}`);
   }
 
   function navigate(action) {
@@ -146,6 +229,20 @@ function createStacklineWindow() {
       case 'home':
         load(HOME_URL);
         break;
+      case 'new-post':
+        openPublication('/publish/post');
+        break;
+      case 'dashboard':
+        openPublication('/publish');
+        break;
+      case 'explore':
+      case 'saved':
+      case 'activity':
+        load(new URL(`/${action}`, HOME_URL).href);
+        break;
+      case 'shortcuts':
+        showShortcuts();
+        break;
       case 'open-external':
         openExternal(currentUrl);
         break;
@@ -164,6 +261,25 @@ function createStacklineWindow() {
     navigate(action);
   }
 
+  function onBeforeInput(event, input) {
+    const generation = shortcutGeneration;
+    const receivedAt = Date.now();
+    shortcutQueue = shortcutQueue.then(async () => {
+      if (closed || generation !== shortcutGeneration) return;
+
+      if (requiresEditableCheck(input) && await isEditableTarget(content.webContents)) {
+        shortcutMatcher.reset();
+        return;
+      }
+      if (closed || generation !== shortcutGeneration) return;
+
+      const action = shortcutMatcher.match(input, receivedAt);
+      if (action !== null) navigate(action);
+    }).catch(() => {
+      shortcutMatcher.reset();
+    });
+  }
+
   function guardNavigation(event, url) {
     if (!shouldHandleExternalNavigation(event.isMainFrame)) return;
 
@@ -180,11 +296,13 @@ function createStacklineWindow() {
 
   ipcMain.on(NAVIGATE_CHANNEL, onNavigate);
   window.on('resize', layout);
+  window.on('blur', resetShortcuts);
   window.once('show', () => {
     console.log('stackline:window-ready');
   });
   window.on('closed', () => {
     closed = true;
+    resetShortcuts();
     ipcMain.removeListener(NAVIGATE_CHANNEL, onNavigate);
     toolbar.webContents.close();
     content.webContents.close();
@@ -200,6 +318,7 @@ function createStacklineWindow() {
 
   content.webContents.on('will-navigate', guardNavigation);
   content.webContents.on('will-redirect', guardNavigation);
+  content.webContents.on('before-input-event', onBeforeInput);
   content.webContents.setWindowOpenHandler((details) => {
     const navigation = popupNavigationOptions(details);
     if (navigation.externalPostBlocked || navigation.invalidPostBody) {
@@ -215,6 +334,7 @@ function createStacklineWindow() {
   });
 
   content.webContents.on('did-start-loading', () => {
+    resetShortcuts();
     loading = true;
     errorMessage = '';
     lastResponseCode = null;
@@ -282,6 +402,8 @@ function createStacklineWindow() {
   return {
     window,
     navigate,
+    setDefaultPublication,
+    showShortcuts,
     show() {
       if (window.isMinimized()) window.restore();
       window.show();

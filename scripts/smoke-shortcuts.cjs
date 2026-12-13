@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { createSubstackFixtureServer } = require('./local-substack-fixture.cjs');
+const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke-profile.cjs');
+
+const root = path.resolve(__dirname, '..');
+
+async function runElectronSmoke() {
+  const { app, webContents } = require('electron');
+  const { createStacklineWindow } = require('../src/main/window');
+  const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
+  const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
+  const publicationStore = {
+    get: () => origin,
+    set: () => origin,
+  };
+
+  function contentView() {
+    return webContents.getAllWebContents().find((contents) => {
+      return !contents.isDestroyed() && contents.getURL().startsWith(origin);
+    });
+  }
+
+  async function waitFor(predicate, message, timeoutMs = 6000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const value = predicate();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(message);
+  }
+
+  function key(contents, value) {
+    contents.sendInputEvent({ type: 'keyDown', keyCode: value });
+    contents.sendInputEvent({ type: 'char', keyCode: value });
+    contents.sendInputEvent({ type: 'keyUp', keyCode: value });
+  }
+
+  function consoleMarker(contents, marker) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        contents.off('console-message', listener);
+        reject(new Error(`Missing console marker: ${marker}`));
+      }, 4000);
+      function listener(details) {
+        if (details.message !== marker) return;
+        clearTimeout(timeout);
+        contents.off('console-message', listener);
+        resolve();
+      }
+      contents.on('console-message', listener);
+    });
+  }
+
+  try {
+    registerToolbarSchemePrivileges();
+    await app.whenReady();
+    registerToolbarProtocol();
+    createStacklineWindow({ publicationStore });
+    const content = await waitFor(contentView, 'The local content view did not start.');
+    await waitFor(() => content.getURL() === `${origin}/`, 'The fixture home page did not load.');
+
+    key(content, 'g');
+    key(content, 'e');
+    await waitFor(() => content.getURL() === `${origin}/explore`, 'g then e did not open Explore.');
+
+    async function assertTypingIsSafe(focusExpression, valueExpression, label) {
+      await content.executeJavaScript(`${focusExpression}; true`);
+      key(content, 'n');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      assert.equal(content.getURL(), `${origin}/explore`, `n navigated away from ${label}.`);
+      assert.equal(await content.executeJavaScript(valueExpression), 'n', label);
+    }
+
+    await assertTypingIsSafe(
+      "document.getElementById('plain-input').focus()",
+      "document.getElementById('plain-input').value",
+      'a light-DOM input',
+    );
+    await assertTypingIsSafe(
+      "document.getElementById('plain-editor').focus()",
+      "document.getElementById('plain-editor').textContent",
+      'contenteditable',
+    );
+    await assertTypingIsSafe(
+      "document.getElementById('open-host').shadowRoot.querySelector('input').focus()",
+      "document.getElementById('open-host').shadowRoot.querySelector('input').value",
+      'an open shadow editor',
+    );
+    await assertTypingIsSafe(
+      'window.closedInput.focus()',
+      'window.closedInput.value',
+      'a closed custom-element shadow editor',
+    );
+    await assertTypingIsSafe(
+      'window.closedPlainInput.focus()',
+      'window.closedPlainInput.value',
+      'a closed plain-element shadow editor',
+    );
+    await assertTypingIsSafe(
+      "document.getElementById('child-frame').contentDocument.querySelector('input').focus()",
+      "document.getElementById('child-frame').contentDocument.querySelector('input').value",
+      'a child-frame editor',
+    );
+
+    await content.executeJavaScript('document.activeElement.blur(); true');
+    key(content, 'n');
+    await waitFor(() => content.getURL() === `${origin}/publish/post`, 'n did not open a new draft.');
+
+    const raceEntered = consoleMarker(content, 'stackline:test-race-focus-entered');
+    await content.executeJavaScript(`(() => {
+      Object.defineProperty(document, 'activeElement', {
+        configurable: true,
+        get() {
+          console.log('stackline:test-race-focus-entered');
+          const deadline = Date.now() + 200;
+          while (Date.now() < deadline) {}
+          return document.body;
+        },
+      });
+      return true;
+    })()`);
+    key(content, 'g');
+    await raceEntered;
+    content.loadURL(`${origin}/`).catch(() => {});
+    await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The race fixture did not load.');
+    key(content, 'e');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/`, 'navigation did not invalidate a pending g sequence.');
+
+    const timeoutEntered = consoleMarker(content, 'stackline:test-timeout-focus-entered');
+    await content.executeJavaScript(`(() => {
+      Object.defineProperty(document, 'activeElement', {
+        configurable: true,
+        get() {
+          console.log('stackline:test-timeout-focus-entered');
+          const deadline = Date.now() + 1100;
+          while (Date.now() < deadline) {}
+          return document.body;
+        },
+      });
+      return true;
+    })()`);
+    const timeoutStarted = Date.now();
+    key(content, 'g');
+    await timeoutEntered;
+    await content.executeJavaScript('delete document.activeElement; true');
+    const remaining = 1050 - (Date.now() - timeoutStarted);
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+    key(content, 'e');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/`, 'a physically expired g sequence was dispatched.');
+
+    let spaDidStartLoading = false;
+    const onSpaDidStartLoading = () => { spaDidStartLoading = true; };
+    content.on('did-start-loading', onSpaDidStartLoading);
+    key(content, 'g');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await content.executeJavaScript("history.pushState({}, '', '/in-page'); true");
+    await waitFor(() => content.getURL() === `${origin}/in-page`, 'The in-page fixture did not load.');
+    await waitFor(() => spaDidStartLoading, 'pushState did not emit the existing loading reset.');
+    content.off('did-start-loading', onSpaDidStartLoading);
+    key(content, 'e');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/in-page`, 'in-page navigation did not invalidate a g sequence.');
+
+    console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
+    app.exit(0);
+  } catch (error) {
+    console.error(error.stack || error.message);
+    app.exit(1);
+  }
+}
+
+async function runParent() {
+  const server = createSubstackFixtureServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const { env, profileDirectory } = createIsolatedSmokeEnvironment();
+  env.STACKLINE_SMOKE_URL = `http://127.0.0.1:${port}/`;
+  env.STACKLINE_SHORTCUT_SMOKE_CHILD = '1';
+
+  const electronPath = require('electron');
+  const hasDisplay = Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
+  const command = hasDisplay ? electronPath : 'xvfb-run';
+  const args = hasDisplay ? [__filename] : ['-a', electronPath, __filename];
+  const child = spawn(command, args, {
+    cwd: root,
+    detached: true,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
+  child.stderr.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
+
+  const timeout = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* The child already exited. */ }
+    }
+  }, 30000);
+
+  try {
+    const { code, signal } = await new Promise((resolve) => {
+      child.on('error', (error) => resolve({ code: 1, signal: error.message }));
+      child.on('close', (codeValue, signalValue) => resolve({ code: codeValue, signal: signalValue }));
+    });
+    if (code !== 0 || signal !== null) {
+      console.error(output);
+      throw new Error(`Shortcut smoke failed (code ${code}, signal ${signal}).`);
+    }
+    process.stdout.write(output);
+  } finally {
+    clearTimeout(timeout);
+    await new Promise((resolve) => server.close(resolve));
+    cleanupSmokeProfile(profileDirectory);
+  }
+}
+
+if (process.env.STACKLINE_SHORTCUT_SMOKE_CHILD === '1') {
+  runElectronSmoke().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+} else {
+  runParent().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

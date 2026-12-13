@@ -62,13 +62,25 @@ Stackline stores its Chromium profile under the normal Electron user-data direct
 
 | Action | Shortcut |
 |---|---|
+| New post for default publication | n |
+| Default publication dashboard | g then d |
+| Home | g then h |
+| Explore | g then e |
+| Saved | g then b |
+| Activity | g then a |
+| Show keyboard shortcut guide | ? |
+| Use current publication as default | Ctrl+, |
 | Back | Alt+Left |
 | Forward | Alt+Right |
 | Reload | Ctrl+R |
-| Home | Alt+Home |
+| Home (browser-style alternative) | Alt+Home |
 | Open current page in browser | Ctrl+O |
 | Fullscreen | F11 |
 | Show menu bar | Alt |
+
+Before using `n` or `g d`, open your publication (`https://your-publication.substack.com`) in Stackline and press `Ctrl+,`. You can also use **Stackline > Use Current Publication as Default**. Stackline stores only the publication origin in `stackline-settings.json` under Electron's user-data directory. It does not store draft paths or account data there.
+
+Complete `g` sequences within one second. Letter shortcuts pause while an input, editable region, or child frame has focus, so they will not interrupt writing. Modified keys and Substack's own editor shortcuts are unchanged.
 
 ## Limitations
 
@@ -120,6 +132,7 @@ With Docker available, you can instead run the development and packaged startup 
 
 ```bash
 npm run test:container
+npm run test:container:shortcuts
 npm run test:artifacts
 npm run test:container:packaged
 ```
@@ -131,6 +144,7 @@ The container tests use the capabilities Chromium needs for its sandbox. They do
 ```bash
 npm test
 npm run test:smoke
+npm run test:smoke:shortcuts
 npm run dist
 npm run test:package
 npm audit
@@ -149,7 +163,7 @@ The container test installs the package, creates an unprivileged user, and launc
 
 ## Security
 
-The local toolbar and remote Substack view are separate `WebContentsView` instances. Remote content has no Node.js integration, preload bridge, developer tools, or custom protocol access. Navigation and IPC are allowlisted in the main process. External links use HTTPS and open in the system browser.
+The local toolbar and remote Substack view are separate `WebContentsView` instances. Remote content has no Node.js integration, preload bridge, developer tools, or custom protocol access. Navigation and IPC are allowlisted in the main process. Before a letter shortcut runs, a fixed main-process expression checks whether focus is editable and returns only a boolean. The page cannot supply an expression or action through this path. External links use HTTPS and open in the system browser.
 
 See [SECURITY.md](SECURITY.md) for the threat model, data handling, and vulnerability reporting.
 
