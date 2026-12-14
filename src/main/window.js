@@ -379,6 +379,9 @@ function createStacklineWindow({ publicationStore }) {
 
   content.webContents.on('will-navigate', guardNavigation);
   content.webContents.on('will-redirect', guardNavigation);
+  content.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) latestFocusRevision = 0;
+  });
   content.webContents.setWindowOpenHandler((details) => {
     const navigation = popupNavigationOptions(details);
     if (navigation.externalPostBlocked || navigation.invalidPostBody) {
@@ -395,7 +398,6 @@ function createStacklineWindow({ publicationStore }) {
 
   content.webContents.on('did-start-loading', () => {
     resetShortcuts();
-    latestFocusRevision = 0;
     loading = true;
     errorMessage = '';
     lastResponseCode = null;
@@ -411,7 +413,8 @@ function createStacklineWindow({ publicationStore }) {
     currentUrl = content.webContents.getURL();
     sendState();
   });
-  content.webContents.on('did-navigate-in-page', () => {
+  content.webContents.on('did-navigate-in-page', (details) => {
+    if (details.isMainFrame) resetShortcuts();
     currentUrl = content.webContents.getURL();
     sendState();
   });

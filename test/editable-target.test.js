@@ -14,7 +14,7 @@ test('fails closed when native focus evidence is unavailable', async () => {
   assert.equal(await isEditableTarget(contents), true);
 });
 
-function rootFocus(nodes) {
+function rootFocus(nodes, describedNode) {
   return {
     executeJavaScript: async () => { throw new Error('page JavaScript must not be called'); },
     debugger: {
@@ -22,6 +22,7 @@ function rootFocus(nodes) {
       detach() {},
       async sendCommand(method) {
         if (method === 'Accessibility.getFullAXTree') return { nodes };
+        if (method === 'DOM.describeNode') return { node: describedNode };
         return {};
       },
     },
@@ -53,4 +54,20 @@ test('allows shortcuts when a valid accessibility tree has no focused node', asy
 test('fails closed when accessibility focus is unavailable', async () => {
   const contents = rootFocus([]);
   assert.equal(await isEditableTarget(contents), true);
+});
+
+test('treats a contenteditable link as editable from native attributes', async () => {
+  const contents = rootFocus(
+    [{ ...focused('generic'), backendDOMNodeId: 1 }],
+    { nodeName: 'A', attributes: ['contenteditable', 'true'] },
+  );
+  assert.equal(await isEditableTarget(contents), true);
+});
+
+test('allows shortcuts for a plain link', async () => {
+  const contents = rootFocus(
+    [{ ...focused('link'), backendDOMNodeId: 1 }],
+    { nodeName: 'A', attributes: ['href', '#'] },
+  );
+  assert.equal(await isEditableTarget(contents), false);
 });

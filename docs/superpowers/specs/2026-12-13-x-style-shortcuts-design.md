@@ -23,7 +23,7 @@ Make Stackline faster to drive from the keyboard using X's familiar `n`, `g`-the
 
 ## Approaches
 
-1. **Sandboxed key/focus preload with native focus corroboration, selected.** A narrow isolated preload reports key events, target classifications, and focus revisions at key arrival. The main process validates the sender and schema, rejects keys during navigation, corroborates body-level focus with native Chromium accessibility and DOM metadata, and revalidates the revision before dispatch.
+1. **Sandboxed key/focus preload with native focus corroboration, selected.** A narrow isolated preload reports trusted key events, target classifications, and focus revisions at key arrival; synthetic events are ignored. The main process validates the sender and schema, rejects keys during navigation, corroborates body-level focus with native Chromium accessibility and DOM metadata, and revalidates the revision before dispatch. Only top-level document replacement resets the revision; same-document navigation preserves it and cancels pending prefixes.
 2. **Main-process-only focus queries.** Rejected: page-world observations are spoofable, and asynchronous sampling cannot bind a key to its arrival-time focus context.
 3. **Substack DOM automation.** Rejected: brittle selectors and upstream coupling, with greater risk to drafts and account actions.
 

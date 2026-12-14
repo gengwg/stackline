@@ -151,6 +151,10 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'in-page navigation did not invalidate a g sequence.');
 
+    key(content, 'g');
+    key(content, 'e');
+    await waitFor(() => content.getURL() === `${origin}/explore`, 'a fresh shortcut failed after pushState.');
+
     await content.executeJavaScript(`(() => {
       const input = document.createElement('input');
       document.body.attachShadow({ mode: 'closed' }).appendChild(input);
@@ -160,7 +164,40 @@ async function runElectronSmoke() {
     })()`);
     key(content, 'n');
     await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.equal(content.getURL(), `${origin}/in-page`, 'n navigated away from a body-level closed-shadow editor.');
+    assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a body-level closed-shadow editor.');
+
+    await content.loadURL(`${origin}/explore`);
+    await waitFor(() => !content.isLoading(), 'The link fixture did not load.');
+    await content.executeJavaScript(`(() => {
+      const root = document.body.attachShadow({ mode: 'closed' });
+      const editable = document.createElement('a');
+      editable.contentEditable = 'true';
+      window.editableShadowLink = editable;
+      root.appendChild(editable);
+      const plain = document.createElement('a');
+      plain.href = '#';
+      plain.textContent = 'plain';
+      window.plainShadowLink = plain;
+      root.appendChild(plain);
+      editable.focus();
+      return true;
+    })()`);
+    key(content, 'n');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a contenteditable link.');
+
+    await content.executeJavaScript('window.plainShadowLink.focus(); true');
+    key(content, 'n');
+    await waitFor(() => content.getURL() === `${origin}/publish/post`, 'a plain link did not open a new draft.');
+
+    await content.loadURL(`${origin}/explore`);
+    await waitFor(() => !content.isLoading(), 'The synthetic-event fixture did not load.');
+    await content.executeJavaScript(`
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      true;
+    `);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/explore`, 'a synthetic key event opened a new draft.');
 
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The spoof fixture did not load.');

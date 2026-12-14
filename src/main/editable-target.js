@@ -13,6 +13,10 @@ function isFocused(node) {
 function isEditableDomNode(node) {
   if (!node || typeof node.nodeName !== 'string') return true;
   if (EDITING_NODE_NAMES.has(node.nodeName) || node.isContentEditable === true) return true;
+  const attributes = Array.isArray(node.attributes) ? node.attributes : [];
+  for (let index = 0; index < attributes.length; index += 2) {
+    if (attributes[index] === 'contenteditable' && attributes[index + 1] !== 'false') return true;
+  }
   return !NON_EDITING_NODE_NAMES.has(node.nodeName);
 }
 

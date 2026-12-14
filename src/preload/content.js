@@ -24,6 +24,8 @@ function targetKind(target) {
 document.addEventListener('focusin', reportFocus, true);
 document.addEventListener('focusout', reportFocus, true);
 document.addEventListener('keydown', (event) => {
+  if (!event.isTrusted) return;
+
   ipcRenderer.send(INPUT_CHANNEL, {
     type: 'key',
     revision,
