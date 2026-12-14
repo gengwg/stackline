@@ -108,7 +108,11 @@ async function runElectronSmoke() {
       'a child-frame editor',
     );
 
-    await content.executeJavaScript('document.activeElement.blur(); true');
+    await content.executeJavaScript(`
+      document.getElementById('child-frame').contentDocument.querySelector('input').blur();
+      document.activeElement.blur();
+      true;
+    `);
     key(content, 'n');
     await waitFor(() => content.getURL() === `${origin}/publish/post`, 'n did not open a new draft.');
 
@@ -169,6 +173,17 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'in-page navigation did not invalidate a g sequence.');
 
+    await content.executeJavaScript(`(() => {
+      const input = document.createElement('input');
+      document.body.attachShadow({ mode: 'closed' }).appendChild(input);
+      window.bodyClosedInput = input;
+      input.focus();
+      return true;
+    })()`);
+    key(content, 'n');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/in-page`, 'n navigated away from a body-level closed-shadow editor.');
+
     console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
     app.exit(0);
   } catch (error) {
@@ -181,31 +196,36 @@ async function runParent() {
   const server = createSubstackFixtureServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  const { env, profileDirectory } = createIsolatedSmokeEnvironment();
-  env.STACKLINE_SMOKE_URL = `http://127.0.0.1:${port}/`;
-  env.STACKLINE_SHORTCUT_SMOKE_CHILD = '1';
-
-  const electronPath = require('electron');
-  const hasDisplay = Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
-  const command = hasDisplay ? electronPath : 'xvfb-run';
-  const args = hasDisplay ? [__filename] : ['-a', electronPath, __filename];
-  const child = spawn(command, args, {
-    cwd: root,
-    detached: true,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let output = '';
-  child.stdout.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
-  child.stderr.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
-
-  const timeout = setTimeout(() => {
-    if (child.exitCode === null && child.signalCode === null) {
-      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* The child already exited. */ }
-    }
-  }, 30000);
+  let profileDirectory = null;
+  let timeout = null;
 
   try {
+    const isolated = createIsolatedSmokeEnvironment();
+    const { env } = isolated;
+    profileDirectory = isolated.profileDirectory;
+    env.STACKLINE_SMOKE_URL = `http://127.0.0.1:${port}/`;
+    env.STACKLINE_SHORTCUT_SMOKE_CHILD = '1';
+
+    const electronPath = require('electron');
+    const hasDisplay = Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
+    const command = hasDisplay ? electronPath : 'xvfb-run';
+    const args = hasDisplay ? [__filename] : ['-a', electronPath, __filename];
+    const child = spawn(command, args, {
+      cwd: root,
+      detached: true,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
+    child.stderr.on('data', (chunk) => { output = `${output}${chunk}`.slice(-32768); });
+
+    timeout = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch { /* The child already exited. */ }
+      }
+    }, 30000);
+
     const { code, signal } = await new Promise((resolve) => {
       child.on('error', (error) => resolve({ code: 1, signal: error.message }));
       child.on('close', (codeValue, signalValue) => resolve({ code: codeValue, signal: signalValue }));
@@ -216,9 +236,9 @@ async function runParent() {
     }
     process.stdout.write(output);
   } finally {
-    clearTimeout(timeout);
+    if (timeout !== null) clearTimeout(timeout);
     await new Promise((resolve) => server.close(resolve));
-    cleanupSmokeProfile(profileDirectory);
+    if (profileDirectory !== null) cleanupSmokeProfile(profileDirectory);
   }
 }
 
