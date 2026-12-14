@@ -23,8 +23,8 @@ Make Stackline faster to drive from the keyboard using X's familiar `n`, `g`-the
 
 ## Approaches
 
-1. **Main-process keys with a fixed read-only focus query, selected.** Electron owns key matching and navigation. A fixed `executeJavaScript` expression returns only whether focus is editable; failures count as editable. This preserves the existing privilege boundary without page modifications.
-2. **Remote preload bridge.** Rejected: it adds a new remote-to-local IPC surface for behavior the main process can provide.
+1. **Sandboxed key/focus preload with native focus corroboration, selected.** A narrow isolated preload reports key events, target classifications, and focus revisions at key arrival. The main process validates the sender and schema, rejects keys during navigation, corroborates body-level focus with native Chromium accessibility and DOM metadata, and revalidates the revision before dispatch.
+2. **Main-process-only focus queries.** Rejected: page-world observations are spoofable, and asynchronous sampling cannot bind a key to its arrival-time focus context.
 3. **Substack DOM automation.** Rejected: brittle selectors and upstream coupling, with greater risk to drafts and account actions.
 
 ## Publication selection
@@ -37,8 +37,8 @@ Only single-label `*.substack.com` publication origins are accepted, excluding r
 
 The recognized actions are `n`, `g h`, `g e`, `g b`, `g a`, `g d`, and `?`. Existing browser shortcuts remain. A `g` prefix expires after one second and is reset by unrelated or modified keys, navigation, blur, and close. Modified letter shortcuts are ignored; `Shift+?` is the expected help sequence.
 
-The focus check treats text fields, contenteditable regions, nested shadow-root editors, and child frames as editable. Body-level focus uses transient Chromium accessibility focus roles so closed-shadow editors on `document.body` are distinguished from ordinary body focus. The result is a boolean; accessibility data is discarded and no capability is exposed to the page. Key handling is serialized so `g` and its second key cannot be reordered by asynchronous checks.
+The focus check treats text fields, contenteditable regions, nested shadow-root editors, and child frames as editable. Body-level focus uses transient Chromium accessibility and DOM metadata so closed-shadow editors on `document.body` are distinguished from ordinary body focus. Accessibility data is discarded. Each key carries its arrival-time focus revision; later focus changes or navigation invalidate it, and a synchronous revision reply is required before dispatch. Key handling is serialized so `g` and its second key cannot be reordered by asynchronous checks.
 
 ## Verification
 
-Pure tests cover key matching, modifiers, sequence expiry, publication validation, malformed settings, and fail-closed focus checks. A real Electron smoke test sends keys to a local fixture to prove navigation, editable-field suppression, and new-draft routing. The existing unit and startup suites, packaging checks, and final diff review close the remaining loops.
+Pure tests cover key matching, modifiers, sequence expiry, publication validation, malformed settings, and fail-closed focus checks. A real Electron smoke test covers navigation, editable-field suppression, new-draft routing, DOM-spoofed focus, focus changes during native checks, and keys received during navigation. The existing unit and startup suites, packaging checks, and final diff review close the remaining loops.

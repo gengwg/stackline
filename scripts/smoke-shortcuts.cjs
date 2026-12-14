@@ -41,20 +41,21 @@ async function runElectronSmoke() {
     contents.sendInputEvent({ type: 'keyUp', keyCode: value });
   }
 
-  function consoleMarker(contents, marker) {
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        contents.off('console-message', listener);
-        reject(new Error(`Missing console marker: ${marker}`));
-      }, 4000);
-      function listener(details) {
-        if (details.message !== marker) return;
-        clearTimeout(timeout);
-        contents.off('console-message', listener);
-        resolve();
+  function delayNativeFocus(contents, delayMs) {
+    let markEntered;
+    const entered = new Promise((resolve) => { markEntered = resolve; });
+    const original = contents.debugger.sendCommand;
+    contents.debugger.sendCommand = async function (method, params) {
+      if (method === 'Accessibility.getFullAXTree') {
+        markEntered();
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
-      contents.on('console-message', listener);
-    });
+      return original.call(this, method, params);
+    };
+    return {
+      entered,
+      restore() { contents.debugger.sendCommand = original; },
+    };
   }
 
   try {
@@ -63,7 +64,7 @@ async function runElectronSmoke() {
     registerToolbarProtocol();
     createStacklineWindow({ publicationStore });
     const content = await waitFor(contentView, 'The local content view did not start.');
-    await waitFor(() => content.getURL() === `${origin}/`, 'The fixture home page did not load.');
+    await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The fixture home page did not load.');
 
     key(content, 'g');
     key(content, 'e');
@@ -116,44 +117,21 @@ async function runElectronSmoke() {
     key(content, 'n');
     await waitFor(() => content.getURL() === `${origin}/publish/post`, 'n did not open a new draft.');
 
-    const raceEntered = consoleMarker(content, 'stackline:test-race-focus-entered');
-    await content.executeJavaScript(`(() => {
-      Object.defineProperty(document, 'activeElement', {
-        configurable: true,
-        get() {
-          console.log('stackline:test-race-focus-entered');
-          const deadline = Date.now() + 200;
-          while (Date.now() < deadline) {}
-          return document.body;
-        },
-      });
-      return true;
-    })()`);
+    const raceDelay = delayNativeFocus(content, 200);
     key(content, 'g');
-    await raceEntered;
+    await raceDelay.entered;
     content.loadURL(`${origin}/`).catch(() => {});
     await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The race fixture did not load.');
+    raceDelay.restore();
     key(content, 'e');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/`, 'navigation did not invalidate a pending g sequence.');
 
-    const timeoutEntered = consoleMarker(content, 'stackline:test-timeout-focus-entered');
-    await content.executeJavaScript(`(() => {
-      Object.defineProperty(document, 'activeElement', {
-        configurable: true,
-        get() {
-          console.log('stackline:test-timeout-focus-entered');
-          const deadline = Date.now() + 1100;
-          while (Date.now() < deadline) {}
-          return document.body;
-        },
-      });
-      return true;
-    })()`);
+    const timeoutDelay = delayNativeFocus(content, 1100);
     const timeoutStarted = Date.now();
     key(content, 'g');
-    await timeoutEntered;
-    await content.executeJavaScript('delete document.activeElement; true');
+    await timeoutDelay.entered;
+    timeoutDelay.restore();
     const remaining = 1050 - (Date.now() - timeoutStarted);
     if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
     key(content, 'e');
@@ -183,6 +161,47 @@ async function runElectronSmoke() {
     key(content, 'n');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'n navigated away from a body-level closed-shadow editor.');
+
+    await content.loadURL(`${origin}/explore`);
+    await waitFor(() => !content.isLoading(), 'The spoof fixture did not load.');
+    await content.executeJavaScript(`(() => {
+      document.getElementById('plain-input').focus();
+      Object.defineProperty(document, 'activeElement', {
+        configurable: true,
+        get: () => document.createElement('button'),
+      });
+      return true;
+    })()`);
+    key(content, 'n');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/explore`, 'page-controlled DOM focus evidence authorized a typing key.');
+
+    await content.executeJavaScript(`(() => {
+      const input = document.createElement('input');
+      document.body.attachShadow({ mode: 'closed' }).appendChild(input);
+      window.focusChangeInput = input;
+      input.focus();
+      return true;
+    })()`);
+    const focusChangeDelay = delayNativeFocus(content, 200);
+    key(content, 'n');
+    await focusChangeDelay.entered;
+    await content.executeJavaScript(`
+      window.focusChangeInput.blur();
+      document.activeElement.blur();
+      true;
+    `);
+    focusChangeDelay.restore();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/explore`, 'an editor key was authorized after its focus changed.');
+
+    const slowLoad = content.loadURL(`${origin}/slow`);
+    await waitFor(() => content.isLoading(), 'The slow navigation did not start.');
+    key(content, 'g');
+    key(content, 'e');
+    await slowLoad;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/slow`, 'a key received during navigation opened a second navigation.');
 
     console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
     app.exit(0);

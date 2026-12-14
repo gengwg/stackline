@@ -4,11 +4,12 @@ const http = require('node:http');
 
 function createSubstackFixtureServer() {
   return http.createServer((request, response) => {
-    response.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-    });
-    response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Substack</title></head><body><main>
+    const respond = () => {
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Substack</title></head><body><main>
       <h1>Local startup fixture</h1><p>Stackline startup test content.</p>
       <input id="plain-input" aria-label="Draft" type="text">
       <div id="plain-editor" contenteditable="true"></div>
@@ -25,6 +26,9 @@ function createSubstackFixtureServer() {
         }
       </script>
     </main></body></html>`);
+    };
+    if (request.url === '/slow') setTimeout(respond, 500);
+    else respond();
   });
 }
 

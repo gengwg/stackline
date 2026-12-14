@@ -40,7 +40,7 @@ A release fails if remote content receives Node.js privileges, arbitrary URLs ca
 A `BaseWindow` owns two `WebContentsView` instances:
 
 - The toolbar loads three exact local assets through the privileged `stackline://toolbar/` scheme with a restrictive CSP. A preload exposes only validated navigation actions and read-only navigation state.
-- The content view loads `https://substack.com` with sandboxing, context isolation, no Node integration, no preload, and no developer tools.
+- The content view loads `https://substack.com` with sandboxing, context isolation, no Node integration, and no developer tools. A narrow preload for keyboard shortcuts reports only key events, focus revisions, and editable-target classifications through validated IPC.
 - The main process centralizes URL classification, navigation, permission policy, external-link opening, tray behavior, and application menus.
 
 Only HTTPS `substack.com` and its subdomains remain inside the app. Other valid HTTPS links open in the system browser. Other schemes, credential-bearing URLs, non-default ports, and malformed URLs are blocked. Browser permissions are denied except notifications requested by the Substack application origin.
@@ -50,6 +50,8 @@ Electron stores cookies in its own `persist:substack` partition. Stackline never
 ## Causal map
 
 Toolbar input -> preload bridge -> IPC sender and action validation -> existing content view navigation.
+
+Content key/focus input -> isolated shortcut preload -> sender/schema/focus-revision validation -> native focus corroboration -> existing content view navigation.
 
 Remote navigation/popup -> central URL classifier -> allow in app, open HTTPS externally, or block.
 
@@ -63,7 +65,7 @@ Package build -> locked dependencies and fuses -> AppImage/deb -> clean-install 
 
 Assets are the Substack session, account actions, local files, and the user's operating-system account.
 
-- Remote page to Electron: no Node integration, sandbox, no preload, no developer tools, no weakened web security.
+- Remote page to Electron: no Node integration, sandbox, no developer tools, no weakened web security. Shortcut IPC is limited to key/focus metadata, exact sender validation, fixed target classifications, and focus revisions; it cannot select arbitrary actions.
 - Remote page to OS: HTTPS-only external opening; never execute URLs or pass them to a shell command.
 - Remote page to privileged browser features: deny by default; allow notifications only for the trusted origin.
 - Toolbar to main process: exact local sender URL and action allowlist.

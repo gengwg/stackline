@@ -25,6 +25,9 @@ const HOME_URL = getHomeUrl(process.env);
 const TOOLBAR_HEIGHT = 48;
 const NAVIGATE_CHANNEL = 'stackline:navigate';
 const STATE_CHANNEL = 'stackline:navigation-state';
+const SHORTCUT_INPUT_CHANNEL = 'stackline:shortcut-input';
+const FOCUS_SYNC_CHANNEL = 'stackline:focus-sync';
+const SHORTCUT_TARGETS = new Set(['editable', 'native', 'root']);
 
 function createStacklineWindow({ publicationStore }) {
   const window = new BaseWindow({
@@ -60,6 +63,7 @@ function createStacklineWindow({ publicationStore }) {
       webSecurity: true,
       webviewTag: false,
       devTools: false,
+      preload: path.join(__dirname, '..', 'preload', 'content.js'),
       partition: 'persist:substack',
       spellcheck: true,
       safeDialogs: true,
@@ -79,10 +83,15 @@ function createStacklineWindow({ publicationStore }) {
   const shortcutMatcher = createShortcutMatcher();
   let shortcutGeneration = 0;
   let shortcutQueue = Promise.resolve();
+  let latestFocusRevision = 0;
+  let focusSyncSequence = 0;
+  const pendingFocusRevisions = new Map();
 
   function resetShortcuts() {
     shortcutGeneration += 1;
     shortcutMatcher.reset();
+    for (const resolve of pendingFocusRevisions.values()) resolve(null);
+    pendingFocusRevisions.clear();
   }
 
   function layout() {
@@ -261,23 +270,73 @@ function createStacklineWindow({ publicationStore }) {
     navigate(action);
   }
 
-  function onBeforeInput(event, input) {
+  function isShortcutContextCurrent(message, generation) {
+    return !closed && !loading && generation === shortcutGeneration && latestFocusRevision === message.revision;
+  }
+
+  function requestFocusRevision() {
+    return new Promise((resolve) => {
+      const requestId = ++focusSyncSequence;
+      const timeout = setTimeout(() => {
+        if (pendingFocusRevisions.delete(requestId)) resolve(null);
+      }, 500);
+      pendingFocusRevisions.set(requestId, (revision) => {
+        clearTimeout(timeout);
+        resolve(revision);
+      });
+      content.webContents.send(FOCUS_SYNC_CHANNEL, requestId);
+    });
+  }
+
+  function queueShortcut(message) {
     const generation = shortcutGeneration;
-    const receivedAt = Date.now();
     shortcutQueue = shortcutQueue.then(async () => {
-      if (closed || generation !== shortcutGeneration) return;
+      if (!isShortcutContextCurrent(message, generation)) return;
 
-      if (requiresEditableCheck(input) && await isEditableTarget(content.webContents)) {
-        shortcutMatcher.reset();
-        return;
+      if (requiresEditableCheck(message.input)) {
+        if (message.target === 'editable') {
+          shortcutMatcher.reset();
+          return;
+        }
+        if (message.target === 'root' && await isEditableTarget(content.webContents)) {
+          shortcutMatcher.reset();
+          return;
+        }
+        if (await requestFocusRevision() !== message.revision) return;
       }
-      if (closed || generation !== shortcutGeneration) return;
+      if (!isShortcutContextCurrent(message, generation)) return;
 
-      const action = shortcutMatcher.match(input, receivedAt);
+      const action = shortcutMatcher.match(message.input, message.receivedAt);
       if (action !== null) navigate(action);
     }).catch(() => {
       shortcutMatcher.reset();
     });
+  }
+
+  function onShortcutMessage(event, message) {
+    if (event.sender !== content.webContents || closed || message === null || typeof message !== 'object') return;
+
+    if (message.type === 'focus' && Number.isSafeInteger(message.revision)) {
+      latestFocusRevision = Math.max(latestFocusRevision, message.revision);
+      return;
+    }
+    if (message.type === 'sync' && Number.isSafeInteger(message.requestId)) {
+      const resolve = pendingFocusRevisions.get(message.requestId);
+      pendingFocusRevisions.delete(message.requestId);
+      if (resolve) resolve(message.revision);
+      return;
+    }
+    if (
+      message.type !== 'key' ||
+      !Number.isSafeInteger(message.revision) ||
+      !Number.isFinite(message.receivedAt) ||
+      !SHORTCUT_TARGETS.has(message.target) ||
+      message.input === null ||
+      typeof message.input !== 'object'
+    ) {
+      return;
+    }
+    queueShortcut(message);
   }
 
   function guardNavigation(event, url) {
@@ -295,6 +354,7 @@ function createStacklineWindow({ publicationStore }) {
   }
 
   ipcMain.on(NAVIGATE_CHANNEL, onNavigate);
+  ipcMain.on(SHORTCUT_INPUT_CHANNEL, onShortcutMessage);
   window.on('resize', layout);
   window.on('blur', resetShortcuts);
   window.once('show', () => {
@@ -304,6 +364,7 @@ function createStacklineWindow({ publicationStore }) {
     closed = true;
     resetShortcuts();
     ipcMain.removeListener(NAVIGATE_CHANNEL, onNavigate);
+    ipcMain.removeListener(SHORTCUT_INPUT_CHANNEL, onShortcutMessage);
     toolbar.webContents.close();
     content.webContents.close();
   });
@@ -318,7 +379,6 @@ function createStacklineWindow({ publicationStore }) {
 
   content.webContents.on('will-navigate', guardNavigation);
   content.webContents.on('will-redirect', guardNavigation);
-  content.webContents.on('before-input-event', onBeforeInput);
   content.webContents.setWindowOpenHandler((details) => {
     const navigation = popupNavigationOptions(details);
     if (navigation.externalPostBlocked || navigation.invalidPostBody) {
@@ -335,6 +395,7 @@ function createStacklineWindow({ publicationStore }) {
 
   content.webContents.on('did-start-loading', () => {
     resetShortcuts();
+    latestFocusRevision = 0;
     loading = true;
     errorMessage = '';
     lastResponseCode = null;

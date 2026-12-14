@@ -1,55 +1,51 @@
 'use strict';
 
-const EDITABLE_FOCUS_EXPRESSION = `(() => {
-  let element = document.activeElement;
-  while (element && element.shadowRoot && element.shadowRoot.activeElement) {
-    element = element.shadowRoot.activeElement;
-  }
-  if (!element) return true;
-  if (element.tagName === 'IFRAME' || element.tagName === 'FRAME') return true;
-  if (element.isContentEditable) return true;
-  if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT') return true;
-  if (element.closest('[contenteditable]:not([contenteditable="false"])') !== null) return true;
-  if (element === document.body || element === document.documentElement) {
-    return 'root';
-  }
-  // Native links and buttons cannot conceal an editor in a closed shadow root.
-  return element.tagName !== 'A' && element.tagName !== 'BUTTON';
-})()`;
-
 const NON_EDITING_ROOT_ROLES = new Set(['RootWebArea', 'document', 'body']);
+const EDITING_NODE_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME', 'FRAME']);
+const NON_EDITING_NODE_NAMES = new Set(['A', 'BUTTON']);
 
-async function isFocusedRootEditable(webContents) {
+function isFocused(node) {
+  return node.ignored !== true && node.properties?.some((property) => {
+    return property.name === 'focused' && property.value?.value === true;
+  });
+}
+
+function isEditableDomNode(node) {
+  if (!node || typeof node.nodeName !== 'string') return true;
+  if (EDITING_NODE_NAMES.has(node.nodeName) || node.isContentEditable === true) return true;
+  return !NON_EDITING_NODE_NAMES.has(node.nodeName);
+}
+
+async function isEditableTarget(webContents) {
+  if (webContents.focusedFrame && webContents.focusedFrame !== webContents.mainFrame) return true;
+
   const { debugger: chromiumDebugger } = webContents;
-  chromiumDebugger.attach('1.3');
   try {
+    chromiumDebugger.attach('1.3');
+    await chromiumDebugger.sendCommand('DOM.enable');
     await chromiumDebugger.sendCommand('Accessibility.enable');
     const { nodes } = await chromiumDebugger.sendCommand('Accessibility.getFullAXTree');
     if (!Array.isArray(nodes) || nodes.length === 0) return true;
 
     for (const node of nodes) {
-      if (node.ignored === true) continue;
-      const focused = node.properties?.some((property) => {
-        return property.name === 'focused' && property.value?.value === true;
+      if (!isFocused(node) || NON_EDITING_ROOT_ROLES.has(node.role?.value)) continue;
+      if (!Number.isInteger(node.backendDOMNodeId)) return true;
+      const described = await chromiumDebugger.sendCommand('DOM.describeNode', {
+        backendNodeId: node.backendDOMNodeId,
       });
-      if (!focused) continue;
-
-      if (!NON_EDITING_ROOT_ROLES.has(node.role?.value)) return true;
+      if (isEditableDomNode(described.node)) return true;
     }
     return false;
-  } finally {
-    await chromiumDebugger.sendCommand('Accessibility.disable');
-    chromiumDebugger.detach();
-  }
-}
-
-async function isEditableTarget(webContents) {
-  try {
-    const result = await webContents.executeJavaScript(EDITABLE_FOCUS_EXPRESSION);
-    if (result === 'root') return await isFocusedRootEditable(webContents);
-    return typeof result === 'boolean' ? result : true;
   } catch {
     return true;
+  } finally {
+    try {
+      await chromiumDebugger.sendCommand('Accessibility.disable');
+      await chromiumDebugger.sendCommand('DOM.disable');
+      chromiumDebugger.detach();
+    } catch {
+      // A destroyed contents or debugger already counts as editable above.
+    }
   }
 }
 

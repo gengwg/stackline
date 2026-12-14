@@ -163,7 +163,7 @@ The container test installs the package, creates an unprivileged user, and launc
 
 ## Security
 
-The local toolbar and remote Substack view are separate `WebContentsView` instances. Remote content has no Node.js integration, preload bridge, developer tools, or custom protocol access. Navigation and IPC are allowlisted in the main process. Before a letter shortcut runs, a fixed main-process check classifies focus and returns only a boolean. For body-level focus, including closed-shadow editors, it transiently reads Chromium accessibility focus roles and discards them. The page cannot supply an expression, action, or debugger client through this path. External links use HTTPS and open in the system browser.
+The local toolbar and remote Substack view are separate `WebContentsView` instances. Remote content has no Node.js integration, developer tools, or custom protocol access. A narrow sandboxed preload reports only key events, focus revisions, and editable-target classifications through a validated IPC channel. The main process checks the sender, navigation state, and focus revision again before dispatch. Native Chromium accessibility and DOM metadata handle closed-shadow editors without evaluating page-supplied JavaScript. Transient accessibility data is discarded. External links use HTTPS and open in the system browser.
 
 See [SECURITY.md](SECURITY.md) for the threat model, data handling, and vulnerability reporting.
 
