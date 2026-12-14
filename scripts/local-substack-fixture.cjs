@@ -28,7 +28,7 @@ function createSubstackFixtureServer() {
       </script>
     </main></body></html>`);
     };
-    if (request.url === '/slow') setTimeout(respond, 500);
+    if (request.url === '/slow') setTimeout(respond, 1000);
     else respond();
   });
 }

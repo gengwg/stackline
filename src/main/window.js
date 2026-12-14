@@ -405,6 +405,13 @@ function createStacklineWindow({ publicationStore }) {
     currentUrl = content.webContents.getURL();
     sendState();
   });
+  content.webContents.on('did-fail-load', (event, errorCode, validatedUrl, isMainFrame) => {
+    if (!isMainFrame) return;
+    loading = false;
+    lastResponseCode = null;
+    currentUrl = content.webContents.getURL();
+    sendState();
+  });
   content.webContents.on('did-navigate', (event, url, httpResponseCode) => {
     lastResponseCode = httpResponseCode;
     currentUrl = content.webContents.getURL();

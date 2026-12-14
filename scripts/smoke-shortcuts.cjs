@@ -247,8 +247,16 @@ async function runElectronSmoke() {
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
     const originalUrl = content.getURL();
+    const navigationStarted = new Promise((resolve) => {
+      const listener = (details) => {
+        if (!details.isMainFrame || details.isSameDocument) return;
+        content.off('did-start-navigation', listener);
+        resolve();
+      };
+      content.on('did-start-navigation', listener);
+    });
     const canceledLoad = content.loadURL(`${origin}/slow`);
-    await waitFor(() => content.isLoading(), 'The canceled navigation did not start.');
+    await navigationStarted;
     content.stop();
     await assert.rejects(canceledLoad, /ERR_FAILED \(-2\)/);
     await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
@@ -258,11 +266,11 @@ async function runElectronSmoke() {
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
 
-    assert.equal(observedKeys.some((message) => message.target === 'editable'), true);
+    await waitFor(() => observedKeys.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
     for (const message of observedKeys) {
       if (message.target === 'editable') assert.equal(message.input.key, '', 'editable input leaked a key value');
     }
-    assert.equal(observedKeys.some((message) => message.input.key === 'g'), true);
+    await waitFor(() => observedKeys.some((message) => message.input.key === 'g'), 'No navigation key messages were observed.');
 
     console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
     app.exit(0);
