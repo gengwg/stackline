@@ -155,6 +155,21 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'in-page navigation did not invalidate a g sequence.');
 
+    const interveningDelay = delayNativeFocus(content, 200);
+    key(content, 'g');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    key(content, '?');
+    await interveningDelay.entered;
+    await content.executeJavaScript(`
+      document.getElementById('plain-input').focus();
+      document.getElementById('plain-input').blur();
+      true;
+    `);
+    interveningDelay.restore();
+    key(content, 'h');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/in-page`, 'a refused key left an earlier g prefix armed.');
+
     key(content, 'g');
     key(content, 'e');
     await waitFor(() => content.getURL() === `${origin}/explore`, 'a fresh shortcut failed after pushState.');

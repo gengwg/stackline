@@ -290,7 +290,10 @@ function createStacklineWindow({ publicationStore }) {
   function queueShortcut(message) {
     const generation = shortcutGeneration;
     shortcutQueue = shortcutQueue.then(async () => {
-      if (!isShortcutContextCurrent(message, generation)) return;
+      if (!isShortcutContextCurrent(message, generation)) {
+        shortcutMatcher.reset();
+        return;
+      }
 
       if (requiresEditableCheck(message.input)) {
         if (message.target === 'editable') {
@@ -301,9 +304,15 @@ function createStacklineWindow({ publicationStore }) {
           shortcutMatcher.reset();
           return;
         }
-        if (await requestFocusRevision() !== message.revision) return;
+        if (await requestFocusRevision() !== message.revision) {
+          shortcutMatcher.reset();
+          return;
+        }
       }
-      if (!isShortcutContextCurrent(message, generation)) return;
+      if (!isShortcutContextCurrent(message, generation)) {
+        shortcutMatcher.reset();
+        return;
+      }
 
       const action = shortcutMatcher.match(message.input, message.receivedAt);
       if (action !== null) navigate(action);
@@ -335,7 +344,11 @@ function createStacklineWindow({ publicationStore }) {
     ) {
       return;
     }
-    if (!loading) queueShortcut(message);
+    if (loading) {
+      shortcutMatcher.reset();
+      return;
+    }
+    queueShortcut(message);
   }
 
   function guardNavigation(event, url) {
@@ -404,7 +417,7 @@ function createStacklineWindow({ publicationStore }) {
     currentUrl = content.webContents.getURL();
     sendState();
   });
-  content.webContents.on('did-fail-load', (event, errorCode, validatedUrl, isMainFrame) => {
+  content.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
     if (!isMainFrame) return;
     loading = false;
     lastResponseCode = null;
