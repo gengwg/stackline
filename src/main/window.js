@@ -122,7 +122,6 @@ function createStacklineWindow({ publicationStore }) {
 
   function showError(message) {
     errorMessage = message;
-    loading = false;
     sendState();
   }
 

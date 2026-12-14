@@ -244,6 +244,14 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/slow`, 'a key received during navigation opened a second navigation.');
 
+    const popupLoad = content.loadURL(`${origin}/slow`);
+    await waitFor(() => content.isLoading(), 'The popup fixture navigation did not start.');
+    await content.executeJavaScript("window.open('javascript:alert(1)'); true");
+    key(content, 'g');
+    key(content, 'e');
+    await popupLoad;
+    assert.equal(content.getURL(), `${origin}/slow`, 'a blocked popup error cleared the loading gate.');
+
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
     const originalUrl = content.getURL();
