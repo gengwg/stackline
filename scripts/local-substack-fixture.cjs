@@ -4,6 +4,16 @@ const http = require('node:http');
 
 function createSubstackFixtureServer() {
   return http.createServer((request, response) => {
+    if (request.url === '/popup') {
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      response.write("<!doctype html><html><body><script>setTimeout(() => window.open('javascript:alert(1)'), 0)</script></body></html>");
+      setTimeout(() => response.end(), 3000);
+      return;
+    }
+
     const respond = () => {
       response.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -28,7 +38,7 @@ function createSubstackFixtureServer() {
       </script>
     </main></body></html>`);
     };
-    if (request.url === '/slow') setTimeout(respond, 1000);
+    if (request.url === '/slow') setTimeout(respond, 3000);
     else respond();
   });
 }

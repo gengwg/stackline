@@ -10,7 +10,7 @@ const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke
 const root = path.resolve(__dirname, '..');
 
 async function runElectronSmoke() {
-  const { app, ipcMain, webContents } = require('electron');
+  const { app, dialog, ipcMain, webContents } = require('electron');
   const { createStacklineWindow } = require('../src/main/window');
   const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
   const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
@@ -28,7 +28,7 @@ async function runElectronSmoke() {
   async function waitFor(predicate, message, timeoutMs = 6000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const value = predicate();
+      const value = await predicate();
       if (value) return value;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -155,9 +155,15 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'in-page navigation did not invalidate a g sequence.');
 
-    const interveningDelay = delayNativeFocus(content, 200);
     key(content, 'g');
     await new Promise((resolve) => setTimeout(resolve, 250));
+    const interveningDelay = delayNativeFocus(content, 200);
+    let interveningDialogs = 0;
+    const originalShowMessageBox = dialog.showMessageBox;
+    dialog.showMessageBox = async () => {
+      interveningDialogs += 1;
+      return { response: 0 };
+    };
     key(content, '?');
     await interveningDelay.entered;
     await content.executeJavaScript(`
@@ -169,6 +175,8 @@ async function runElectronSmoke() {
     key(content, 'h');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/in-page`, 'a refused key left an earlier g prefix armed.');
+    dialog.showMessageBox = originalShowMessageBox;
+    assert.equal(interveningDialogs, 0, 'the intervening help key was not refused.');
 
     key(content, 'g');
     key(content, 'e');
@@ -259,27 +267,34 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/slow`, 'a key received during navigation opened a second navigation.');
 
-    const popupLoad = content.loadURL(`${origin}/slow`);
+    const popupLoad = content.loadURL(`${origin}/popup`);
     await waitFor(() => content.isLoading(), 'The popup fixture navigation did not start.');
-    await content.executeJavaScript("window.open('javascript:alert(1)'); true");
+    const toolbar = webContents.getAllWebContents().find((contents) => {
+      return !contents.isDestroyed() && contents.getURL() === 'stackline://toolbar/index.html';
+    });
+    await waitFor(async () => {
+      const status = await toolbar.executeJavaScript("document.getElementById('status').textContent");
+      return status === 'Blocked an unsafe or unsupported link.';
+    }, 'The popup error did not appear during loading.');
+    assert.equal(content.isLoading(), true);
     key(content, 'g');
     key(content, 'e');
     await popupLoad;
-    assert.equal(content.getURL(), `${origin}/slow`, 'a blocked popup error cleared the loading gate.');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.getURL(), `${origin}/popup`, 'a blocked popup error cleared the loading gate.');
 
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
     const originalUrl = content.getURL();
-    const navigationStarted = new Promise((resolve) => {
-      const listener = (details) => {
-        if (!details.isMainFrame || details.isSameDocument) return;
-        content.off('did-start-navigation', listener);
+    const loadingStarted = new Promise((resolve) => {
+      const listener = () => {
+        content.off('did-start-loading', listener);
         resolve();
       };
-      content.on('did-start-navigation', listener);
+      content.on('did-start-loading', listener);
     });
     const canceledLoad = content.loadURL(`${origin}/slow`);
-    await navigationStarted;
+    await loadingStarted;
     content.stop();
     await assert.rejects(canceledLoad, /ERR_FAILED \(-2\)/);
     await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
