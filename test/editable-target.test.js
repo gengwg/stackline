@@ -36,6 +36,22 @@ function focused(role) {
   };
 }
 
+test('fails closed when a native focus command stalls', { timeout: 1000 }, async () => {
+  let detached = false;
+  const contents = {
+    debugger: {
+      attach() {},
+      detach() { detached = true; },
+      async sendCommand(method) {
+        if (method === 'DOM.enable') return new Promise(() => {});
+        return {};
+      },
+    },
+  };
+  assert.equal(await isEditableTarget(contents), true);
+  assert.equal(detached, true);
+});
+
 test('detects a closed-shadow editor from accessibility focus', async () => {
   const contents = rootFocus([focused('RootWebArea'), focused('textbox')]);
   assert.equal(await isEditableTarget(contents), true);

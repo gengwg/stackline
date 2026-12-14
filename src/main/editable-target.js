@@ -20,21 +20,36 @@ function isEditableDomNode(node) {
   return !NON_EDITING_NODE_NAMES.has(node.nodeName);
 }
 
-async function isEditableTarget(webContents) {
+async function isEditableTarget(webContents, timeoutMs = 500) {
   if (webContents.focusedFrame && webContents.focusedFrame !== webContents.mainFrame) return true;
 
   const { debugger: chromiumDebugger } = webContents;
+  const deadline = Date.now() + timeoutMs;
+  async function sendCommand(method, params) {
+    let timeout;
+    try {
+      return await Promise.race([
+        chromiumDebugger.sendCommand(method, params),
+        new Promise((resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('Native focus command timed out.')), Math.max(0, deadline - Date.now()));
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   try {
     chromiumDebugger.attach('1.3');
-    await chromiumDebugger.sendCommand('DOM.enable');
-    await chromiumDebugger.sendCommand('Accessibility.enable');
-    const { nodes } = await chromiumDebugger.sendCommand('Accessibility.getFullAXTree');
+    await sendCommand('DOM.enable');
+    await sendCommand('Accessibility.enable');
+    const { nodes } = await sendCommand('Accessibility.getFullAXTree');
     if (!Array.isArray(nodes) || nodes.length === 0) return true;
 
     for (const node of nodes) {
       if (!isFocused(node) || NON_EDITING_ROOT_ROLES.has(node.role?.value)) continue;
       if (!Number.isInteger(node.backendDOMNodeId)) return true;
-      const described = await chromiumDebugger.sendCommand('DOM.describeNode', {
+      const described = await sendCommand('DOM.describeNode', {
         backendNodeId: node.backendDOMNodeId,
       });
       if (isEditableDomNode(described.node)) return true;
@@ -44,11 +59,15 @@ async function isEditableTarget(webContents) {
     return true;
   } finally {
     try {
-      await chromiumDebugger.sendCommand('Accessibility.disable');
-      await chromiumDebugger.sendCommand('DOM.disable');
-      chromiumDebugger.detach();
+      await sendCommand('Accessibility.disable');
+      await sendCommand('DOM.disable');
     } catch {
       // A destroyed contents or debugger already counts as editable above.
+    }
+    try {
+      chromiumDebugger.detach();
+    } catch {
+      // A destroyed debugger needs no further cleanup.
     }
   }
 }

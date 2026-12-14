@@ -27,7 +27,13 @@ const NAVIGATE_CHANNEL = 'stackline:navigate';
 const STATE_CHANNEL = 'stackline:navigation-state';
 const SHORTCUT_INPUT_CHANNEL = 'stackline:shortcut-input';
 const FOCUS_SYNC_CHANNEL = 'stackline:focus-sync';
+const ROOT_APPROVAL_CHANNEL = 'stackline:root-approval';
+const ROOT_INSPECTION_TIMEOUT_MS = 2000;
 const SHORTCUT_TARGETS = new Set(['editable', 'native', 'root']);
+
+function wallTime() {
+  return performance.timeOrigin + performance.now();
+}
 
 function createStacklineWindow({ publicationStore }) {
   const window = new BaseWindow({
@@ -82,16 +88,20 @@ function createStacklineWindow({ publicationStore }) {
   let lastResponseCode = null;
   const shortcutMatcher = createShortcutMatcher();
   let shortcutGeneration = 0;
+  let shortcutResetAt = wallTime();
   let shortcutQueue = Promise.resolve();
   let latestFocusRevision = 0;
   let focusSyncSequence = 0;
   const pendingFocusRevisions = new Map();
+  const approvedRootKeys = new Map();
 
   function resetShortcuts() {
     shortcutGeneration += 1;
+    shortcutResetAt = wallTime();
     shortcutMatcher.reset();
     for (const resolve of pendingFocusRevisions.values()) resolve(null);
     pendingFocusRevisions.clear();
+    approvedRootKeys.clear();
   }
 
   function layout() {
@@ -273,6 +283,10 @@ function createStacklineWindow({ publicationStore }) {
     return !closed && !loading && generation === shortcutGeneration && latestFocusRevision === message.revision;
   }
 
+  function inputGeneration(message) {
+    return message.receivedAt > shortcutResetAt ? shortcutGeneration : -1;
+  }
+
   function requestFocusRevision() {
     return new Promise((resolve) => {
       const requestId = ++focusSyncSequence;
@@ -287,8 +301,45 @@ function createStacklineWindow({ publicationStore }) {
     });
   }
 
+  function inspectRootKey(message) {
+    const generation = inputGeneration(message);
+    const approvalKey = `${message.contextId}:${message.requestId}`;
+    const expiresAt = message.receivedAt + ROOT_INSPECTION_TIMEOUT_MS;
+    const inspection = shortcutQueue.then(async () => {
+      if (!isShortcutContextCurrent(message, generation) || wallTime() >= expiresAt) {
+        shortcutMatcher.reset();
+        return false;
+      }
+      if (await isEditableTarget(content.webContents, Math.max(0, expiresAt - wallTime())) || wallTime() >= expiresAt) {
+        shortcutMatcher.reset();
+        return false;
+      }
+      if (
+        await requestFocusRevision() !== message.revision ||
+        !isShortcutContextCurrent(message, generation) ||
+        wallTime() >= expiresAt
+      ) {
+        shortcutMatcher.reset();
+        return false;
+      }
+      approvedRootKeys.set(approvalKey, {
+        generation,
+        revision: message.revision,
+        receivedAt: message.receivedAt,
+        expiresAt,
+      });
+      setTimeout(() => approvedRootKeys.delete(approvalKey), expiresAt - wallTime());
+      return true;
+    }).catch(() => {
+      shortcutMatcher.reset();
+      return false;
+    });
+    shortcutQueue = inspection;
+    return inspection;
+  }
+
   function queueShortcut(message) {
-    const generation = shortcutGeneration;
+    const generation = inputGeneration(message);
     shortcutQueue = shortcutQueue.then(async () => {
       if (!isShortcutContextCurrent(message, generation)) {
         shortcutMatcher.reset();
@@ -300,11 +351,8 @@ function createStacklineWindow({ publicationStore }) {
           shortcutMatcher.reset();
           return;
         }
-        if (message.target === 'root' && await isEditableTarget(content.webContents)) {
-          shortcutMatcher.reset();
-          return;
-        }
-        if (await requestFocusRevision() !== message.revision) {
+        // Root approval already synchronized this revision.
+        if (message.target === 'native' && await requestFocusRevision() !== message.revision) {
           shortcutMatcher.reset();
           return;
         }
@@ -334,6 +382,26 @@ function createStacklineWindow({ publicationStore }) {
       if (resolve) resolve(message.revision);
       return;
     }
+    if (message.type === 'inspect-root') {
+      if (
+        typeof message.contextId !== 'string' ||
+        message.contextId.length === 0 ||
+        !Number.isSafeInteger(message.requestId) ||
+        !Number.isSafeInteger(message.revision) ||
+        !Number.isFinite(message.receivedAt)
+      ) {
+        return;
+      }
+      inspectRootKey(message).then((approved) => {
+        if (closed || content.webContents.isDestroyed()) return;
+        content.webContents.send(ROOT_APPROVAL_CHANNEL, {
+          contextId: message.contextId,
+          requestId: message.requestId,
+          approved,
+        });
+      }).catch(() => {});
+      return;
+    }
     if (
       message.type !== 'key' ||
       !Number.isSafeInteger(message.revision) ||
@@ -343,6 +411,21 @@ function createStacklineWindow({ publicationStore }) {
       typeof message.input !== 'object'
     ) {
       return;
+    }
+    if (message.target === 'root') {
+      const approvalKey = `${message.contextId}:${message.approvalId}`;
+      const approval = approvedRootKeys.get(approvalKey);
+      approvedRootKeys.delete(approvalKey);
+      if (
+        approval === undefined ||
+        approval.generation !== inputGeneration(message) ||
+        approval.revision !== message.revision ||
+        approval.receivedAt !== message.receivedAt ||
+        approval.expiresAt <= wallTime()
+      ) {
+        shortcutMatcher.reset();
+        return;
+      }
     }
     if (loading) {
       shortcutMatcher.reset();

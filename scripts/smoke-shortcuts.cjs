@@ -43,7 +43,13 @@ async function runElectronSmoke() {
 
   function delayNativeFocus(contents, delayMs) {
     let markEntered;
-    const entered = new Promise((resolve) => { markEntered = resolve; });
+    const entered = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`Native focus inspection was not entered for the ${delayMs}ms delay.`)), 3000);
+      markEntered = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+    });
     const original = contents.debugger.sendCommand;
     contents.debugger.sendCommand = async function (method, params) {
       if (method === 'Accessibility.getFullAXTree') {
@@ -62,9 +68,9 @@ async function runElectronSmoke() {
     registerToolbarSchemePrivileges();
     await app.whenReady();
     registerToolbarProtocol();
-    const observedKeys = [];
+    const observedMessages = [];
     ipcMain.on('stackline:shortcut-input', (event, message) => {
-      if (message.type === 'key') observedKeys.push(message);
+      observedMessages.push(message);
     });
     createStacklineWindow({ publicationStore });
     const content = await waitFor(contentView, 'The local content view did not start.');
@@ -80,6 +86,20 @@ async function runElectronSmoke() {
       await new Promise((resolve) => setTimeout(resolve, 250));
       assert.equal(content.getURL(), `${origin}/explore`, `n navigated away from ${label}.`);
       assert.equal(await content.executeJavaScript(valueExpression), 'n', label);
+    }
+
+    async function assertRootKeyRefused(messageIndex, label) {
+      const terminal = await waitFor(
+        () => observedMessages.slice(messageIndex).find((message) => message.type === 'key'),
+        `${label} was not settled.`,
+      );
+      assert.equal(terminal.target, 'editable', `${label} was approved.`);
+      assert.equal(terminal.input.key, '', `${label} was not redacted.`);
+      assert.equal(
+        observedMessages.slice(messageIndex).some((message) => message.input?.key === 'n'),
+        false,
+        `${label} leaked a key value.`,
+      );
     }
 
     await assertTypingIsSafe(
@@ -131,6 +151,17 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/`, 'navigation did not invalidate a pending g sequence.');
 
+    const staleDocumentDelay = delayNativeFocus(content, 500);
+    key(content, 'g');
+    await staleDocumentDelay.entered;
+    staleDocumentDelay.restore();
+    const nextDocument = content.loadURL(`${origin}/explore`);
+    await nextDocument;
+    key(content, 'n');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a stale document response settled a fresh key.');
+    await content.loadURL(`${origin}/`);
+    await waitFor(() => !content.isLoading(), 'The timeout fixture did not reload.');
+
     const timeoutDelay = delayNativeFocus(content, 1100);
     const timeoutStarted = Date.now();
     key(content, 'g');
@@ -141,6 +172,45 @@ async function runElectronSmoke() {
     key(content, 'e');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/`, 'a physically expired g sequence was dispatched.');
+
+    const rootTimeoutDelay = delayNativeFocus(content, 2100);
+    key(content, 'g');
+    await rootTimeoutDelay.entered;
+    rootTimeoutDelay.restore();
+    await content.executeJavaScript("document.getElementById('plain-button').focus(); true");
+    key(content, 'n');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a root timeout dropped a queued native key.');
+    await content.loadURL(`${origin}/`);
+    await waitFor(() => !content.isLoading(), 'The in-page fixture did not reload.');
+
+    const staleNativeDelay = delayNativeFocus(content, 2100);
+    key(content, 'g');
+    await staleNativeDelay.entered;
+    staleNativeDelay.restore();
+    await content.executeJavaScript("document.getElementById('plain-button').focus(); true");
+    const staleNativeMessageIndex = observedMessages.length;
+    key(content, 'n');
+    await content.executeJavaScript("history.pushState({}, '', '/stale-native'); true");
+    const staleNativeTerminal = await waitFor(
+      () => observedMessages.slice(staleNativeMessageIndex).find((message) => message.target === 'native'),
+      'The queued native key was not released.',
+    );
+    assert.equal(staleNativeTerminal.input.key, 'n');
+    let staleNativeDialogs = 0;
+    const originalStaleNativeDialog = dialog.showMessageBox;
+    dialog.showMessageBox = async () => {
+      staleNativeDialogs += 1;
+      return { response: 0 };
+    };
+    key(content, '?');
+    await waitFor(() => staleNativeDialogs === 1, 'in-page navigation revalidated a queued native key.');
+    dialog.showMessageBox = originalStaleNativeDialog;
+    assert.equal(content.getURL(), `${origin}/stale-native`, 'a stale native key navigated after pushState.');
+    await content.executeJavaScript(`
+      document.getElementById('plain-button').blur();
+      document.activeElement.blur();
+      true;
+    `);
 
     let spaDidStartLoading = false;
     const onSpaDidStartLoading = () => { spaDidStartLoading = true; };
@@ -189,8 +259,10 @@ async function runElectronSmoke() {
       input.focus();
       return true;
     })()`);
+    const bodyClosedMessageIndex = observedMessages.length;
     key(content, 'n');
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await assertRootKeyRefused(bodyClosedMessageIndex, 'The body-level closed-shadow key');
+    assert.equal(await content.executeJavaScript('window.bodyClosedInput.value'), 'n');
     assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a body-level closed-shadow editor.');
 
     await content.loadURL(`${origin}/explore`);
@@ -209,8 +281,9 @@ async function runElectronSmoke() {
       editable.focus();
       return true;
     })()`);
+    const editableLinkMessageIndex = observedMessages.length;
     key(content, 'n');
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await assertRootKeyRefused(editableLinkMessageIndex, 'The contenteditable shadow-link key');
     assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a contenteditable link.');
 
     await content.executeJavaScript('window.plainShadowLink.focus(); true');
@@ -248,6 +321,7 @@ async function runElectronSmoke() {
       return true;
     })()`);
     const focusChangeDelay = delayNativeFocus(content, 200);
+    const focusChangeMessageIndex = observedMessages.length;
     key(content, 'n');
     await focusChangeDelay.entered;
     await content.executeJavaScript(`
@@ -256,7 +330,7 @@ async function runElectronSmoke() {
       true;
     `);
     focusChangeDelay.restore();
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await assertRootKeyRefused(focusChangeMessageIndex, 'The focus-change key');
     assert.equal(content.getURL(), `${origin}/explore`, 'an editor key was authorized after its focus changed.');
 
     const slowLoad = content.loadURL(`${origin}/slow`);
@@ -304,11 +378,16 @@ async function runElectronSmoke() {
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
 
-    await waitFor(() => observedKeys.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
-    for (const message of observedKeys) {
+    await waitFor(() => observedMessages.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
+    for (const message of observedMessages) {
+      if (message.type === 'inspect-root') {
+        assert.deepEqual(Object.keys(message).sort(), ['contextId', 'receivedAt', 'requestId', 'revision', 'type']);
+        continue;
+      }
+      if (message.type !== 'key') continue;
       if (message.target === 'editable') assert.equal(message.input.key, '', 'editable input leaked a key value');
     }
-    await waitFor(() => observedKeys.some((message) => message.input.key === 'g'), 'No navigation key messages were observed.');
+    await waitFor(() => observedMessages.some((message) => message.input?.key === 'g'), 'No navigation key messages were observed.');
 
     console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
     app.exit(0);
