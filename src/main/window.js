@@ -336,7 +336,7 @@ function createStacklineWindow({ publicationStore }) {
     ) {
       return;
     }
-    queueShortcut(message);
+    if (!loading) queueShortcut(message);
   }
 
   function guardNavigation(event, url) {

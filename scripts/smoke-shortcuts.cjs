@@ -244,11 +244,16 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/slow`, 'a key received during navigation opened a second navigation.');
 
+    await content.loadURL(`${origin}/explore`);
+    await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
+    const originalUrl = content.getURL();
     const canceledLoad = content.loadURL(`${origin}/slow`);
     await waitFor(() => content.isLoading(), 'The canceled navigation did not start.');
-    await content.executeJavaScript('window.stop(); true');
-    await canceledLoad.catch(() => {});
+    content.stop();
+    await assert.rejects(canceledLoad, /ERR_FAILED \(-2\)/);
     await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
+    assert.equal(content.getURL(), originalUrl);
+    assert.match(await content.executeJavaScript("document.querySelector('main').textContent"), /Local startup fixture/);
     key(content, 'g');
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
