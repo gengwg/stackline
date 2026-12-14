@@ -317,7 +317,7 @@ function createStacklineWindow({ publicationStore }) {
     if (event.sender !== content.webContents || closed || message === null || typeof message !== 'object') return;
 
     if (message.type === 'focus' && Number.isSafeInteger(message.revision)) {
-      latestFocusRevision = Math.max(latestFocusRevision, message.revision);
+      latestFocusRevision = message.revision;
       return;
     }
     if (message.type === 'sync' && Number.isSafeInteger(message.requestId)) {
@@ -379,9 +379,6 @@ function createStacklineWindow({ publicationStore }) {
 
   content.webContents.on('will-navigate', guardNavigation);
   content.webContents.on('will-redirect', guardNavigation);
-  content.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) latestFocusRevision = 0;
-  });
   content.webContents.setWindowOpenHandler((details) => {
     const navigation = popupNavigationOptions(details);
     if (navigation.externalPostBlocked || navigation.invalidPostBody) {
@@ -413,8 +410,8 @@ function createStacklineWindow({ publicationStore }) {
     currentUrl = content.webContents.getURL();
     sendState();
   });
-  content.webContents.on('did-navigate-in-page', (details) => {
-    if (details.isMainFrame) resetShortcuts();
+  content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
+    if (isMainFrame) resetShortcuts();
     currentUrl = content.webContents.getURL();
     sendState();
   });

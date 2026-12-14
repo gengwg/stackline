@@ -12,6 +12,7 @@ function createSubstackFixtureServer() {
       response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Substack</title></head><body><main>
       <h1>Local startup fixture</h1><p>Stackline startup test content.</p>
       <input id="plain-input" aria-label="Draft" type="text">
+      <button id="plain-button" type="button">Plain</button>
       <div id="plain-editor" contenteditable="true"></div>
       <div id="open-host"></div>
       <closed-editor id="closed-host"></closed-editor>

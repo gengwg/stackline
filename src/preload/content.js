@@ -26,14 +26,15 @@ document.addEventListener('focusout', reportFocus, true);
 document.addEventListener('keydown', (event) => {
   if (!event.isTrusted) return;
 
+  const target = targetKind(event.target);
   ipcRenderer.send(INPUT_CHANNEL, {
     type: 'key',
     revision,
-    target: targetKind(event.target),
+    target,
     receivedAt: Date.now(),
     input: {
       type: 'keyDown',
-      key: event.key,
+      key: target === 'editable' ? '' : event.key,
       control: event.ctrlKey,
       alt: event.altKey,
       meta: event.metaKey,

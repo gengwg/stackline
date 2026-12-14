@@ -18,7 +18,7 @@ Security issues in Stackline's main process, preload bridge, navigation policy, 
 
 ## Credentials and personal data
 
-Stackline has no account backend, analytics, crash reporting, or telemetry. It does not inspect cookies, passwords, or subscriber data. Shortcut IPC contains key and focus metadata, not post text. Transient accessibility data is discarded without logging or persistence. Chromium stores the session in the local `persist:substack` partition. Packaged builds enable Chromium cookie encryption; protection depends on the user's desktop keyring and operating-system account.
+Stackline has no account backend, analytics, crash reporting, or telemetry. It does not inspect cookies, passwords, or subscriber data. Shortcut IPC contains key and focus metadata, not post text; key values from editable targets are redacted before IPC. Transient accessibility data is discarded without logging or persistence. Chromium stores the session in the local `persist:substack` partition. Packaged builds enable Chromium cookie encryption; protection depends on the user's desktop keyring and operating-system account.
 
 The optional default-publication setting stores only a validated HTTPS publication origin in `stackline-settings.json` under Electron's user-data directory. It contains no cookies, draft paths, or account identifiers.
 

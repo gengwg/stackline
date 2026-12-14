@@ -10,7 +10,7 @@ const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke
 const root = path.resolve(__dirname, '..');
 
 async function runElectronSmoke() {
-  const { app, webContents } = require('electron');
+  const { app, ipcMain, webContents } = require('electron');
   const { createStacklineWindow } = require('../src/main/window');
   const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
   const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
@@ -62,6 +62,10 @@ async function runElectronSmoke() {
     registerToolbarSchemePrivileges();
     await app.whenReady();
     registerToolbarProtocol();
+    const observedKeys = [];
+    ipcMain.on('stackline:shortcut-input', (event, message) => {
+      if (message.type === 'key') observedKeys.push(message);
+    });
     createStacklineWindow({ publicationStore });
     const content = await waitFor(contentView, 'The local content view did not start.');
     await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The fixture home page did not load.');
@@ -193,7 +197,7 @@ async function runElectronSmoke() {
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The synthetic-event fixture did not load.');
     await content.executeJavaScript(`
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      document.getElementById('plain-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
       true;
     `);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -239,6 +243,21 @@ async function runElectronSmoke() {
     await slowLoad;
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/slow`, 'a key received during navigation opened a second navigation.');
+
+    const canceledLoad = content.loadURL(`${origin}/slow`);
+    await waitFor(() => content.isLoading(), 'The canceled navigation did not start.');
+    await content.executeJavaScript('window.stop(); true');
+    await canceledLoad.catch(() => {});
+    await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
+    key(content, 'g');
+    key(content, 'h');
+    await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
+
+    assert.equal(observedKeys.some((message) => message.target === 'editable'), true);
+    for (const message of observedKeys) {
+      if (message.target === 'editable') assert.equal(message.input.key, '', 'editable input leaked a key value');
+    }
+    assert.equal(observedKeys.some((message) => message.input.key === 'g'), true);
 
     console.log('Shortcut smoke passed: editing variants, draft routing, key timing, and navigation races.');
     app.exit(0);
