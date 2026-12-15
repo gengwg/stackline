@@ -24,14 +24,14 @@ async function isEditableTarget(webContents, timeoutMs = 500) {
   if (webContents.focusedFrame && webContents.focusedFrame !== webContents.mainFrame) return true;
 
   const { debugger: chromiumDebugger } = webContents;
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   async function sendCommand(method, params) {
     let timeout;
     try {
       return await Promise.race([
         chromiumDebugger.sendCommand(method, params),
         new Promise((resolve, reject) => {
-          timeout = setTimeout(() => reject(new Error('Native focus command timed out.')), Math.max(0, deadline - Date.now()));
+          timeout = setTimeout(() => reject(new Error('Native focus command timed out.')), Math.max(0, deadline - performance.now()));
         }),
       ]);
     } finally {

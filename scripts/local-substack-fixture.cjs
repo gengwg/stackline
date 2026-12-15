@@ -4,6 +4,18 @@ const http = require('node:http');
 
 function createSubstackFixtureServer() {
   return http.createServer((request, response) => {
+    if (request.url === '/slow-in-page') {
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      response.write(`<!doctype html><html><body><button id="plain-button" type="button">Plain</button><script>
+        document.getElementById('plain-button').focus();
+        history.pushState({}, '', '/slow-in-page');
+      </script>`);
+      setTimeout(() => response.end('</body></html>'), 1000);
+      return;
+    }
     if (request.url === '/popup') {
       response.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',

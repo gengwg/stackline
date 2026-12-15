@@ -64,6 +64,32 @@ async function runElectronSmoke() {
     };
   }
 
+  function deferNativeFocus(contents) {
+    let markEntered;
+    let releaseCommand;
+    const entered = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Deferred native focus inspection was not entered.')), 3000);
+      markEntered = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+    });
+    const gate = new Promise((resolve) => { releaseCommand = resolve; });
+    const original = contents.debugger.sendCommand;
+    contents.debugger.sendCommand = async function (method, params) {
+      if (method === 'Accessibility.getFullAXTree') {
+        markEntered();
+        await gate;
+      }
+      return original.call(this, method, params);
+    };
+    return {
+      entered,
+      release() { releaseCommand(); },
+      restore() { contents.debugger.sendCommand = original; },
+    };
+  }
+
   try {
     registerToolbarSchemePrivileges();
     await app.whenReady();
@@ -139,7 +165,7 @@ async function runElectronSmoke() {
       true;
     `);
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post`, 'n did not open a new draft.');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'n did not open a new draft.');
 
     const raceDelay = delayNativeFocus(content, 200);
     key(content, 'g');
@@ -151,13 +177,19 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/`, 'navigation did not invalidate a pending g sequence.');
 
-    const staleDocumentDelay = delayNativeFocus(content, 500);
+    const staleDocumentDelay = deferNativeFocus(content);
     key(content, 'g');
     await staleDocumentDelay.entered;
-    staleDocumentDelay.restore();
     const nextDocument = content.loadURL(`${origin}/explore`);
     await nextDocument;
+    const freshRequestIndex = observedMessages.length;
     key(content, 'n');
+    await waitFor(
+      () => observedMessages.slice(freshRequestIndex).some((message) => message.type === 'inspect-root'),
+      'The fresh document did not request root inspection.',
+    );
+    staleDocumentDelay.release();
+    staleDocumentDelay.restore();
     await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a stale document response settled a fresh key.');
     await content.loadURL(`${origin}/`);
     await waitFor(() => !content.isLoading(), 'The timeout fixture did not reload.');
@@ -217,7 +249,12 @@ async function runElectronSmoke() {
     content.on('did-start-loading', onSpaDidStartLoading);
     key(content, 'g');
     await new Promise((resolve) => setTimeout(resolve, 250));
+    const onEarlySpaNavigation = (details) => {
+      if (details.isMainFrame && details.isSameDocument) key(content, 'e');
+    };
+    content.on('did-start-navigation', onEarlySpaNavigation);
     await content.executeJavaScript("history.pushState({}, '', '/in-page'); true");
+    content.off('did-start-navigation', onEarlySpaNavigation);
     await waitFor(() => content.getURL() === `${origin}/in-page`, 'The in-page fixture did not load.');
     await waitFor(() => spaDidStartLoading, 'pushState did not emit the existing loading reset.');
     content.off('did-start-loading', onSpaDidStartLoading);
@@ -288,7 +325,7 @@ async function runElectronSmoke() {
 
     await content.executeJavaScript('window.plainShadowLink.focus(); true');
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post`, 'a plain link did not open a new draft.');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a plain link did not open a new draft.');
 
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The synthetic-event fixture did not load.');
@@ -357,9 +394,38 @@ async function runElectronSmoke() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert.equal(content.getURL(), `${origin}/popup`, 'a blocked popup error cleared the loading gate.');
 
+    const slowInPageNavigated = new Promise((resolve) => {
+      const listener = (event, url, isMainFrame) => {
+        if (!isMainFrame) return;
+        content.off('did-navigate-in-page', listener);
+        resolve();
+      };
+      content.on('did-navigate-in-page', listener);
+    });
+    const slowInPageLoad = content.loadURL(`${origin}/slow-in-page`);
+    await slowInPageNavigated;
+    assert.equal(content.isLoadingMainFrame(), true);
+    key(content, 'n');
+    await slowInPageLoad;
+    await waitFor(() => !content.isLoading(), 'The slow in-page navigation did not finish loading.');
+    let slowInPageDialogs = 0;
+    const originalSlowInPageDialog = dialog.showMessageBox;
+    dialog.showMessageBox = async () => {
+      slowInPageDialogs += 1;
+      return { response: 0 };
+    };
+    key(content, '?');
+    await waitFor(() => slowInPageDialogs === 1, 'in-page navigation cleared an ongoing document load.');
+    dialog.showMessageBox = originalSlowInPageDialog;
+    assert.equal(content.getURL(), `${origin}/slow-in-page`);
+
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
     const originalUrl = content.getURL();
+    const canceledInputDelay = delayNativeFocus(content, 2100);
+    key(content, 'g');
+    await canceledInputDelay.entered;
+    canceledInputDelay.restore();
     const loadingStarted = new Promise((resolve) => {
       const listener = () => {
         content.off('did-start-loading', listener);
@@ -367,13 +433,34 @@ async function runElectronSmoke() {
       };
       content.on('did-start-loading', listener);
     });
+    await content.executeJavaScript("document.getElementById('plain-button').focus(); true");
     const canceledLoad = content.loadURL(`${origin}/slow`);
     await loadingStarted;
+    const canceledNativeMessageIndex = observedMessages.length;
+    key(content, 'n');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(content.isLoading(), true);
     content.stop();
     await assert.rejects(canceledLoad, /ERR_FAILED \(-2\)/);
     await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
     assert.equal(content.getURL(), originalUrl);
     assert.match(await content.executeJavaScript("document.querySelector('main').textContent"), /Local startup fixture/);
+    await waitFor(
+      () => observedMessages.slice(canceledNativeMessageIndex).some((message) => message.target === 'native'),
+      'The key captured during cancellation was not released.',
+    );
+    let canceledDialogs = 0;
+    const originalCanceledDialog = dialog.showMessageBox;
+    dialog.showMessageBox = async () => {
+      canceledDialogs += 1;
+      return { response: 0 };
+    };
+    key(content, '?');
+    await waitFor(() => canceledDialogs === 1, 'a key captured during a canceled load navigated.');
+    dialog.showMessageBox = originalCanceledDialog;
+    assert.equal(content.getURL(), originalUrl);
+    key(content, 'n');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a fresh key failed after cancellation.');
     key(content, 'g');
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');

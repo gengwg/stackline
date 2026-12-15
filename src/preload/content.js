@@ -18,7 +18,7 @@ function wallTime() {
 
 function reportFocus() {
   revision += 1;
-  ipcRenderer.send(INPUT_CHANNEL, { type: 'focus', revision });
+  ipcRenderer.send(INPUT_CHANNEL, { type: 'focus', contextId, revision });
 }
 
 function targetKind(target) {
@@ -32,7 +32,8 @@ function targetKind(target) {
 }
 
 function requestRootApproval(message) {
-  const remaining = ROOT_INSPECTION_TIMEOUT_MS - (wallTime() - message.receivedAt);
+  const deadline = message.receivedAt + ROOT_INSPECTION_TIMEOUT_MS;
+  const remaining = deadline - wallTime();
   if (remaining <= 0) return Promise.resolve(null);
 
   return new Promise((resolve) => {
@@ -42,7 +43,7 @@ function requestRootApproval(message) {
     }, remaining);
     pendingRootRequests.set(requestId, (approved) => {
       clearTimeout(timeout);
-      resolve(approved ? requestId : null);
+      resolve(approved && wallTime() < deadline ? requestId : null);
     });
     try {
       ipcRenderer.send(INPUT_CHANNEL, {
@@ -90,6 +91,7 @@ document.addEventListener('keydown', (event) => {
   const target = targetKind(event.target);
   const message = {
     type: 'key',
+    contextId,
     revision,
     target,
     receivedAt: wallTime(),
@@ -115,13 +117,13 @@ document.addEventListener('keydown', (event) => {
     if (approvalId === null) {
       ipcRenderer.send(INPUT_CHANNEL, redactedMessage(message));
     } else {
-      ipcRenderer.send(INPUT_CHANNEL, { ...message, contextId, approvalId });
+      ipcRenderer.send(INPUT_CHANNEL, { ...message, approvalId });
     }
   }).catch(() => {});
 }, true);
 
 ipcRenderer.on(SYNC_CHANNEL, (event, requestId) => {
-  ipcRenderer.send(INPUT_CHANNEL, { type: 'sync', requestId, revision });
+  ipcRenderer.send(INPUT_CHANNEL, { type: 'sync', contextId, requestId, revision });
 });
 
 reportFocus();

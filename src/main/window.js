@@ -83,6 +83,8 @@ function createStacklineWindow({ publicationStore }) {
   const toolbarUrl = TOOLBAR_URL;
   let currentUrl = HOME_URL;
   let loading = true;
+  let loadStartedAt = null;
+  let loadStoppedAt = null;
   let errorMessage = '';
   let closed = false;
   let lastResponseCode = null;
@@ -90,6 +92,8 @@ function createStacklineWindow({ publicationStore }) {
   let shortcutGeneration = 0;
   let shortcutResetAt = wallTime();
   let shortcutQueue = Promise.resolve();
+  let activeContextId = null;
+  const retiredContextIds = new Set();
   let latestFocusRevision = 0;
   let focusSyncSequence = 0;
   const pendingFocusRevisions = new Map();
@@ -135,7 +139,19 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   }
 
+  function startLoading() {
+    if (!loading) loadStartedAt = wallTime();
+    loadStoppedAt = null;
+    resetShortcuts();
+    loading = true;
+    errorMessage = '';
+    lastResponseCode = null;
+    sendState();
+  }
+
   function load(url, options = {}) {
+    loadStartedAt = wallTime();
+    loadStoppedAt = null;
     resetShortcuts();
     errorMessage = '';
     loading = true;
@@ -284,6 +300,13 @@ function createStacklineWindow({ publicationStore }) {
   }
 
   function inputGeneration(message) {
+    if (
+      loadStartedAt !== null &&
+      message.receivedAt >= loadStartedAt &&
+      (loadStoppedAt === null || message.receivedAt <= loadStoppedAt)
+    ) {
+      return -1;
+    }
     return message.receivedAt > shortcutResetAt ? shortcutGeneration : -1;
   }
 
@@ -370,12 +393,28 @@ function createStacklineWindow({ publicationStore }) {
   }
 
   function onShortcutMessage(event, message) {
-    if (event.sender !== content.webContents || closed || message === null || typeof message !== 'object') return;
+    if (
+      event.sender !== content.webContents ||
+      event.senderFrame !== content.webContents.mainFrame ||
+      closed ||
+      message === null ||
+      typeof message !== 'object'
+    ) {
+      return;
+    }
 
     if (message.type === 'focus' && Number.isSafeInteger(message.revision)) {
+      if (typeof message.contextId !== 'string') return;
+      if (message.revision === 1 && message.contextId !== activeContextId) {
+        if (retiredContextIds.has(message.contextId)) return;
+        if (activeContextId !== null) retiredContextIds.add(activeContextId);
+        activeContextId = message.contextId;
+      }
+      if (message.contextId !== activeContextId) return;
       latestFocusRevision = message.revision;
       return;
     }
+    if (message.contextId !== activeContextId) return;
     if (message.type === 'sync' && Number.isSafeInteger(message.requestId)) {
       const resolve = pendingFocusRevisions.get(message.requestId);
       pendingFocusRevisions.delete(message.requestId);
@@ -488,20 +527,22 @@ function createStacklineWindow({ publicationStore }) {
     return { action: 'deny' };
   });
 
+  content.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && details.isSameDocument) startLoading();
+  });
   content.webContents.on('did-start-loading', () => {
-    resetShortcuts();
-    loading = true;
-    errorMessage = '';
-    lastResponseCode = null;
-    sendState();
+    if (content.webContents.isLoadingMainFrame()) startLoading();
   });
   content.webContents.on('did-stop-loading', () => {
+    if (content.webContents.isLoadingMainFrame()) return;
+    loadStoppedAt = wallTime();
     loading = false;
     currentUrl = content.webContents.getURL();
     sendState();
   });
   content.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
     if (!isMainFrame) return;
+    loadStoppedAt = wallTime();
     loading = false;
     lastResponseCode = null;
     currentUrl = content.webContents.getURL();
@@ -513,7 +554,13 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   });
   content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
-    if (isMainFrame) resetShortcuts();
+    if (isMainFrame) {
+      if (!content.webContents.isLoadingMainFrame()) {
+        loadStoppedAt = wallTime();
+        loading = false;
+      }
+      resetShortcuts();
+    }
     currentUrl = content.webContents.getURL();
     sendState();
   });

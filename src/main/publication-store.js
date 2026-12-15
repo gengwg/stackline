@@ -22,6 +22,8 @@ function normalizePublicationOrigin(value) {
 }
 
 function createPublicationStore(filePath) {
+  let writeSequence = 0;
+
   function get() {
     try {
       const settings = JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -34,7 +36,14 @@ function createPublicationStore(filePath) {
   function set(value) {
     const publicationOrigin = normalizePublicationOrigin(value);
     if (publicationOrigin === null) throw new TypeError('A valid Substack publication URL is required.');
-    fs.writeFileSync(filePath, `${JSON.stringify({ publicationOrigin })}\n`, { mode: 0o600 });
+    const temporaryPath = `${filePath}.${process.pid}.${++writeSequence}.tmp`;
+    try {
+      fs.writeFileSync(temporaryPath, `${JSON.stringify({ publicationOrigin })}\n`, { mode: 0o600 });
+      fs.renameSync(temporaryPath, filePath);
+    } catch (error) {
+      try { fs.unlinkSync(temporaryPath); } catch { /* The temporary file was not created. */ }
+      throw error;
+    }
     return publicationOrigin;
   }
 

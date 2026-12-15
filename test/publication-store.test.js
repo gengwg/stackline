@@ -81,3 +81,14 @@ test('rejects an invalid update without replacing the saved publication', (t) =>
   assert.throws(() => store.set('https://example.com/'), TypeError);
   assert.equal(store.get(), 'https://gengwg.substack.com');
 });
+
+test('preserves the previous publication when a replacement fails', (t) => {
+  const { filePath, store } = temporaryStore(t);
+  store.set('https://gengwg.substack.com/');
+  const original = fs.readFileSync(filePath, 'utf8');
+  t.mock.method(fs, 'renameSync', () => { throw new Error('simulated rename failure'); });
+
+  assert.throws(() => store.set('https://other.substack.com/'), /simulated rename failure/);
+  assert.equal(fs.readFileSync(filePath, 'utf8'), original);
+  assert.deepEqual(fs.readdirSync(path.dirname(filePath)), [path.basename(filePath)]);
+});
