@@ -12,7 +12,8 @@ function isFocused(node) {
 
 function isEditableAXNode(node) {
   return node.properties?.some((property) => {
-    return property.name === 'editable' && property.value?.value === true;
+    const value = property.value?.value;
+    return property.name === 'editable' && (value === true || value === 'richtext' || value === 'plaintext');
   });
 }
 

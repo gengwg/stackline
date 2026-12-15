@@ -314,6 +314,7 @@ async function runElectronSmoke() {
       inheritedContainer.contentEditable = 'true';
       const inherited = document.createElement('a');
       inherited.href = '#';
+      inherited.tabIndex = 0;
       inheritedContainer.appendChild(inherited);
       window.inheritedShadowEditor = inheritedContainer;
       window.inheritedShadowLink = inherited;
@@ -332,6 +333,10 @@ async function runElectronSmoke() {
     assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a contenteditable link.');
 
     await content.executeJavaScript('window.inheritedShadowLink.focus(); true');
+    assert.equal(
+      await content.executeJavaScript('window.inheritedShadowLink.getRootNode().activeElement === window.inheritedShadowLink'),
+      true,
+    );
     const inheritedLinkMessageIndex = observedMessages.length;
     key(content, 'n');
     await assertRootKeyRefused(inheritedLinkMessageIndex, 'The inherited contenteditable shadow-link key');

@@ -36,9 +36,9 @@ function focused(role) {
   };
 }
 
-function editable(role) {
+function editable(role, value = 'richtext') {
   const node = focused(role);
-  node.properties.push({ name: 'editable', value: { value: true } });
+  node.properties.push({ name: 'editable', value: { value } });
   return node;
 }
 
@@ -89,6 +89,13 @@ test('treats a contenteditable link as editable from native attributes', async (
 test('treats an editable document role as editable from accessibility metadata', async () => {
   const contents = rootFocus([editable('document')]);
   assert.equal(await isEditableTarget(contents), true);
+});
+
+test('accepts plaintext and boolean accessibility editability', async () => {
+  for (const value of ['plaintext', true]) {
+    const contents = rootFocus([editable('document', value)]);
+    assert.equal(await isEditableTarget(contents), true);
+  }
 });
 
 test('treats inherited link editability as editable from accessibility metadata', async () => {
