@@ -37,7 +37,7 @@ Only single-label `*.substack.com` publication origins are accepted, excluding r
 
 The recognized actions are `n`, `g h`, `g e`, `g b`, `g a`, `g d`, and `?`. Existing browser shortcuts remain. A `g` prefix expires after one second and is reset by unrelated or modified keys, navigation, blur, and close. Modified letter shortcuts are ignored; `Shift+?` is the expected help sequence.
 
-The focus check treats text fields, contenteditable regions, nested shadow-root editors, and child frames as editable. Body-level focus uses transient Chromium accessibility and DOM metadata so closed-shadow editors on `document.body` are distinguished from ordinary body focus. Accessibility data is discarded, and key values from editable targets are redacted before IPC. Each key carries its arrival-time focus revision; later focus changes or navigation invalidate it, and a synchronous revision reply is required before dispatch. Key handling is serialized so `g` and its second key cannot be reordered by asynchronous checks.
+The focus check treats text fields, contenteditable regions, nested shadow-root editors, and child frames as editable. Body-level focus uses transient Chromium accessibility and DOM metadata so closed-shadow editors on `document.body` are distinguished from ordinary body focus. The accessibility `editable` property covers inherited contenteditable state and editable ARIA roles. Accessibility data is discarded, and key values from editable targets are redacted before IPC. Each key carries its arrival-time focus revision; later focus changes or navigation invalidate it, and a synchronous revision reply is required before dispatch. Key handling is serialized so `g` and its second key cannot be reordered by asynchronous checks.
 
 ## Verification
 

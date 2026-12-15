@@ -10,6 +10,12 @@ function isFocused(node) {
   });
 }
 
+function isEditableAXNode(node) {
+  return node.properties?.some((property) => {
+    return property.name === 'editable' && property.value?.value === true;
+  });
+}
+
 function isEditableDomNode(node) {
   if (!node || typeof node.nodeName !== 'string') return true;
   if (EDITING_NODE_NAMES.has(node.nodeName) || node.isContentEditable === true) return true;
@@ -47,7 +53,9 @@ async function isEditableTarget(webContents, timeoutMs = 500) {
     if (!Array.isArray(nodes) || nodes.length === 0) return true;
 
     for (const node of nodes) {
-      if (!isFocused(node) || NON_EDITING_ROOT_ROLES.has(node.role?.value)) continue;
+      if (!isFocused(node)) continue;
+      if (isEditableAXNode(node)) return true;
+      if (NON_EDITING_ROOT_ROLES.has(node.role?.value)) continue;
       if (!Number.isInteger(node.backendDOMNodeId)) return true;
       const described = await sendCommand('DOM.describeNode', {
         backendNodeId: node.backendDOMNodeId,

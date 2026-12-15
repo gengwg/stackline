@@ -310,6 +310,14 @@ async function runElectronSmoke() {
       editable.contentEditable = 'true';
       window.editableShadowLink = editable;
       root.appendChild(editable);
+      const inheritedContainer = document.createElement('div');
+      inheritedContainer.contentEditable = 'true';
+      const inherited = document.createElement('a');
+      inherited.href = '#';
+      inheritedContainer.appendChild(inherited);
+      window.inheritedShadowEditor = inheritedContainer;
+      window.inheritedShadowLink = inherited;
+      root.appendChild(inheritedContainer);
       const plain = document.createElement('a');
       plain.href = '#';
       plain.textContent = 'plain';
@@ -322,6 +330,13 @@ async function runElectronSmoke() {
     key(content, 'n');
     await assertRootKeyRefused(editableLinkMessageIndex, 'The contenteditable shadow-link key');
     assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a contenteditable link.');
+
+    await content.executeJavaScript('window.inheritedShadowLink.focus(); true');
+    const inheritedLinkMessageIndex = observedMessages.length;
+    key(content, 'n');
+    await assertRootKeyRefused(inheritedLinkMessageIndex, 'The inherited contenteditable shadow-link key');
+    assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from an inherited contenteditable link.');
+    assert.equal(await content.executeJavaScript('window.inheritedShadowLink.isContentEditable'), true);
 
     await content.executeJavaScript('window.plainShadowLink.focus(); true');
     key(content, 'n');
@@ -408,6 +423,10 @@ async function runElectronSmoke() {
     key(content, 'n');
     await slowInPageLoad;
     await waitFor(() => !content.isLoading(), 'The slow in-page navigation did not finish loading.');
+    assert.notEqual(
+      await toolbar.executeJavaScript("document.getElementById('status').textContent"),
+      'Substack returned an HTTP error. Try reloading.',
+    );
     let slowInPageDialogs = 0;
     const originalSlowInPageDialog = dialog.showMessageBox;
     dialog.showMessageBox = async () => {

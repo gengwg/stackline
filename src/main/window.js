@@ -139,13 +139,15 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   }
 
-  function startLoading() {
-    if (!loading) loadStartedAt = wallTime();
-    loadStoppedAt = null;
-    resetShortcuts();
+  function startLoading({ sameDocument = false } = {}) {
+    if (!loading) {
+      loadStartedAt = wallTime();
+      loadStoppedAt = null;
+      resetShortcuts();
+    }
     loading = true;
     errorMessage = '';
-    lastResponseCode = null;
+    if (!sameDocument) lastResponseCode = null;
     sendState();
   }
 
@@ -528,13 +530,13 @@ function createStacklineWindow({ publicationStore }) {
   });
 
   content.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && details.isSameDocument) startLoading();
+    if (details.isMainFrame) startLoading({ sameDocument: details.isSameDocument });
   });
   content.webContents.on('did-start-loading', () => {
     if (content.webContents.isLoadingMainFrame()) startLoading();
   });
   content.webContents.on('did-stop-loading', () => {
-    if (content.webContents.isLoadingMainFrame()) return;
+    if (content.webContents.isLoadingMainFrame() || loadStartedAt === null || loadStoppedAt !== null) return;
     loadStoppedAt = wallTime();
     loading = false;
     currentUrl = content.webContents.getURL();
@@ -555,7 +557,7 @@ function createStacklineWindow({ publicationStore }) {
   });
   content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) {
-      if (!content.webContents.isLoadingMainFrame()) {
+      if (!content.webContents.isLoadingMainFrame() && loadStartedAt !== null && loadStoppedAt === null) {
         loadStoppedAt = wallTime();
         loading = false;
       }

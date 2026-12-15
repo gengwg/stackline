@@ -36,6 +36,12 @@ function focused(role) {
   };
 }
 
+function editable(role) {
+  const node = focused(role);
+  node.properties.push({ name: 'editable', value: { value: true } });
+  return node;
+}
+
 test('fails closed when a native focus command stalls', { timeout: 1000 }, async () => {
   let detached = false;
   const contents = {
@@ -76,6 +82,19 @@ test('treats a contenteditable link as editable from native attributes', async (
   const contents = rootFocus(
     [{ ...focused('generic'), backendDOMNodeId: 1 }],
     { nodeName: 'A', attributes: ['contenteditable', 'true'] },
+  );
+  assert.equal(await isEditableTarget(contents), true);
+});
+
+test('treats an editable document role as editable from accessibility metadata', async () => {
+  const contents = rootFocus([editable('document')]);
+  assert.equal(await isEditableTarget(contents), true);
+});
+
+test('treats inherited link editability as editable from accessibility metadata', async () => {
+  const contents = rootFocus(
+    [{ ...editable('link'), backendDOMNodeId: 1 }],
+    { nodeName: 'A', attributes: ['href', '#'] },
   );
   assert.equal(await isEditableTarget(contents), true);
 });
