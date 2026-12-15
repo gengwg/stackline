@@ -19,6 +19,7 @@ Run the narrowest test for your change first, then:
 ```bash
 npm test
 npm run test:smoke
+npm run test:smoke:shortcuts
 npm run dist
 npm run test:package
 npm audit

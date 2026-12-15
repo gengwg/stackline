@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { app, Menu, nativeImage, protocol, shell, Tray } = require('electron');
 const { createStacklineWindow, HOME_URL } = require('./window');
+const { createPublicationStore } = require('./publication-store');
 const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('./toolbar-protocol');
 
 registerToolbarSchemePrivileges();
@@ -21,6 +22,11 @@ function buildApplicationMenu() {
       submenu: [
         { label: 'Show Stackline', click: showWindow },
         { label: 'Open in Browser', accelerator: 'CmdOrCtrl+O', click: () => controller?.navigate('open-external') },
+        {
+          label: 'Use Current Publication as Default',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => controller?.setDefaultPublication(),
+        },
         { type: 'separator' },
         { role: 'quit', label: 'Quit Stackline' },
       ],
@@ -45,6 +51,9 @@ function buildApplicationMenu() {
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => controller?.navigate('reload') },
         { label: 'Home', accelerator: 'Alt+Home', click: () => controller?.navigate('home') },
         { type: 'separator' },
+        { label: 'New Post (n)', click: () => controller?.navigate('new-post') },
+        { label: 'Publication Dashboard (g then d)', click: () => controller?.navigate('dashboard') },
+        { type: 'separator' },
         {
           label: 'Fullscreen',
           accelerator: 'F11',
@@ -57,6 +66,7 @@ function buildApplicationMenu() {
     {
       label: 'Help',
       submenu: [
+        { label: 'Keyboard Shortcuts (?)', click: () => controller?.showShortcuts() },
         {
           label: 'Substack Help',
           click: () => shell.openExternal('https://support.substack.com/hc/en-us').catch(() => {}),
@@ -106,7 +116,8 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(() => {
     registerToolbarProtocol();
-    controller = createStacklineWindow();
+    const publicationStore = createPublicationStore(path.join(app.getPath('userData'), 'stackline-settings.json'));
+    controller = createStacklineWindow({ publicationStore });
     buildApplicationMenu();
     createTray();
     controller.window.on('closed', () => {
