@@ -107,12 +107,6 @@ function createTray() {
   }
 }
 
-process.on('SIGTERM', () => {
-  // Logging out must not wait for a question about unsaved changes.
-  controller?.window.destroy();
-  app.quit();
-});
-
 // The AppImage launcher adds --no-sandbox by itself on hosts that restrict user
 // namespaces, such as Ubuntu 24.04. This app shows remote pages, so do not run.
 const sandboxDisabled = app.commandLine.hasSwitch('no-sandbox');
@@ -129,6 +123,14 @@ if (sandboxDisabled) {
   app.on('second-instance', showWindow);
 
   app.whenReady().then(() => {
+    // Only now: Electron installs its own handlers while it starts.
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+      process.on(signal, () => {
+        // Logging out must not wait for a question about unsaved changes.
+        controller?.window.destroy();
+        app.quit();
+      });
+    }
     registerToolbarProtocol();
     const publicationStore = createPublicationStore(path.join(app.getPath('userData'), 'stackline-settings.json'));
     controller = createStacklineWindow({ publicationStore });

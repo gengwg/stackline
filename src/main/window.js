@@ -151,7 +151,24 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   }
 
+  // What the user last asked for, to repeat if they choose to leave a page that
+  // has unsaved changes. Unknown for a link inside the page.
+  let repeat = null;
+  let asking = false;
+  let leaving = false;
+
+  function attempt(action) {
+    repeat = action;
+    action();
+  }
+
+  function settled() {
+    repeat = null;
+    leaving = false;
+  }
+
   function load(url, options = {}) {
+    repeat = () => load(url, options);
     loadStartedAt = wallTime();
     loadStoppedAt = null;
     resetShortcuts();
@@ -252,17 +269,17 @@ function createStacklineWindow({ publicationStore }) {
     switch (action) {
       case 'back':
         if (content.webContents.navigationHistory.canGoBack()) {
-          content.webContents.navigationHistory.goBack();
+          attempt(() => content.webContents.navigationHistory.goBack());
         }
         break;
       case 'forward':
         if (content.webContents.navigationHistory.canGoForward()) {
-          content.webContents.navigationHistory.goForward();
+          attempt(() => content.webContents.navigationHistory.goForward());
         }
         break;
       case 'reload':
         errorMessage = '';
-        content.webContents.reload();
+        attempt(() => content.webContents.reload());
         break;
       case 'home':
         load(HOME_URL);
@@ -512,7 +529,8 @@ function createStacklineWindow({ publicationStore }) {
   window.on('close', (event) => {
     if (contentGone) return;
     event.preventDefault();
-    content.webContents.close({ waitForBeforeUnload: true });
+    if (asking) return;
+    attempt(() => content.webContents.close({ waitForBeforeUnload: true }));
   });
   content.webContents.once('destroyed', () => {
     contentGone = true;
@@ -565,12 +583,14 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   });
   content.webContents.on('did-navigate', (event, url, httpResponseCode) => {
+    settled();
     lastResponseCode = httpResponseCode;
     currentUrl = content.webContents.getURL();
     sendState();
   });
   content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) {
+      settled();
       if (!content.webContents.isLoadingMainFrame() && loadStartedAt !== null && loadStoppedAt === null) {
         loadStoppedAt = wallTime();
         loading = false;
@@ -608,15 +628,37 @@ function createStacklineWindow({ publicationStore }) {
   });
   // Without this, a page with unsaved changes silently blocks Back, Reload and Home.
   content.webContents.on('will-prevent-unload', (event) => {
-    const choice = dialog.showMessageBoxSync(window, {
+    if (leaving) {
+      event.preventDefault();
+      return;
+    }
+    if (asking) return;
+    asking = true;
+    const again = repeat;
+    repeat = null;
+    loading = false;
+    sendState();
+    window.show();
+    // Not the synchronous box: it stops the whole app, so a second close or quit
+    // is acted on after the answer, even when that was Stay.
+    dialog.showMessageBox(window, {
       type: 'question',
       message: 'Leave this page?',
-      detail: 'Changes you made may not be saved.',
+      detail: again === null
+        ? 'Changes you made may not be saved. To leave, choose Leave and open the link again.'
+        : 'Changes you made may not be saved.',
       buttons: ['Stay', 'Leave'],
       defaultId: 0,
       cancelId: 0,
+    }).then(({ response }) => {
+      asking = false;
+      if (response !== 1 || closed) return;
+      leaving = true;
+      setTimeout(() => { leaving = false; }, 10_000).unref();
+      again?.();
+    }).catch(() => {
+      asking = false;
     });
-    if (choice === 1) event.preventDefault();
   });
   content.webContents.on('render-process-gone', () => {
     showError('The Substack view stopped unexpectedly. Use Reload to try again.');
