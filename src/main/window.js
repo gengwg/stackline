@@ -151,7 +151,19 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   }
 
+  // What the user last asked for, to repeat if they choose to leave a page that
+  // has unsaved changes. Unknown for a link inside the page.
+  let repeat = null;
+  let asking = false;
+  let leaving = false;
+
+  function attempt(run, { inPage = false } = {}) {
+    repeat = { run, inPage };
+    run();
+  }
+
   function load(url, options = {}) {
+    repeat = { run: () => load(url, options), inPage: false };
     loadStartedAt = wallTime();
     loadStoppedAt = null;
     resetShortcuts();
@@ -159,7 +171,9 @@ function createStacklineWindow({ publicationStore }) {
     loading = true;
     lastResponseCode = null;
     sendState();
-    content.webContents.loadURL(url, options).catch(() => {
+    content.webContents.loadURL(url, options).catch((error) => {
+      // -3 is a load replaced by another one, -2 a redirect or download that left this view.
+      if (error.errno === -3 || error.errno === -2) return;
       showError('Substack could not be loaded. Check your connection and retry.');
     });
   }
@@ -250,17 +264,17 @@ function createStacklineWindow({ publicationStore }) {
     switch (action) {
       case 'back':
         if (content.webContents.navigationHistory.canGoBack()) {
-          content.webContents.navigationHistory.goBack();
+          attempt(() => content.webContents.navigationHistory.goBack(), { inPage: true });
         }
         break;
       case 'forward':
         if (content.webContents.navigationHistory.canGoForward()) {
-          content.webContents.navigationHistory.goForward();
+          attempt(() => content.webContents.navigationHistory.goForward(), { inPage: true });
         }
         break;
       case 'reload':
         errorMessage = '';
-        content.webContents.reload();
+        attempt(() => content.webContents.reload());
         break;
       case 'home':
         load(HOME_URL);
@@ -502,7 +516,20 @@ function createStacklineWindow({ publicationStore }) {
     ipcMain.removeListener(NAVIGATE_CHANNEL, onNavigate);
     ipcMain.removeListener(SHORTCUT_INPUT_CHANNEL, onShortcutMessage);
     toolbar.webContents.close();
-    content.webContents.close();
+    if (!contentGone) content.webContents.close();
+  });
+
+  // Close the page first, so it can ask about unsaved changes.
+  let contentGone = false;
+  window.on('close', (event) => {
+    if (contentGone) return;
+    event.preventDefault();
+    if (asking) return;
+    attempt(() => content.webContents.close({ waitForBeforeUnload: true }));
+  });
+  content.webContents.once('destroyed', () => {
+    contentGone = true;
+    if (!closed) window.close();
   });
 
   toolbar.webContents.on('did-finish-load', () => {
@@ -537,6 +564,7 @@ function createStacklineWindow({ publicationStore }) {
   });
   content.webContents.on('did-stop-loading', () => {
     if (content.webContents.isLoadingMainFrame() || loadStartedAt === null || loadStoppedAt !== null) return;
+    repeat = null;
     loadStoppedAt = wallTime();
     loading = false;
     currentUrl = content.webContents.getURL();
@@ -551,12 +579,16 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   });
   content.webContents.on('did-navigate', (event, url, httpResponseCode) => {
+    repeat = null;
+    leaving = false;
     lastResponseCode = httpResponseCode;
     currentUrl = content.webContents.getURL();
     sendState();
   });
   content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) {
+      // Only Back and Forward can end here; a page may also do this while it closes.
+      if (repeat?.inPage) repeat = null;
       if (!content.webContents.isLoadingMainFrame() && loadStartedAt !== null && loadStoppedAt === null) {
         loadStoppedAt = wallTime();
         loading = false;
@@ -568,6 +600,8 @@ function createStacklineWindow({ publicationStore }) {
   });
   content.webContents.on('did-finish-load', () => {
     currentUrl = content.webContents.getURL();
+    // Chromium's own error page also finishes loading; did-fail-load has said why.
+    if (lastResponseCode === null && errorMessage !== '') return;
     if (!isSuccessfulMainFrameResponse(lastResponseCode)) {
       console.log(`stackline:content-load-failed:${lastResponseCode === null ? 'unknown' : lastResponseCode}`);
       showError('Substack returned an HTTP error. Try reloading.');
@@ -589,6 +623,41 @@ function createStacklineWindow({ publicationStore }) {
       console.log(`stackline:content-load-failed:${errorCode}`);
       showError('Substack could not be loaded. Check your connection and retry.');
     }
+  });
+  // Without this, a page with unsaved changes silently blocks Back, Reload and Home.
+  content.webContents.on('will-prevent-unload', (event) => {
+    if (leaving) {
+      leaving = false;
+      event.preventDefault();
+      return;
+    }
+    if (asking) return;
+    asking = true;
+    const again = repeat;
+    repeat = null;
+    loading = false;
+    sendState();
+    window.show();
+    // Not the synchronous box: it stops the whole app, so a second close or quit
+    // is acted on after the answer, even when that was Stay.
+    dialog.showMessageBox(window, {
+      type: 'question',
+      message: 'Leave this page?',
+      detail: again === null
+        ? 'Changes you made may not be saved. To leave, choose Leave and open the link again.'
+        : 'Changes you made may not be saved.',
+      buttons: ['Stay', 'Leave'],
+      defaultId: 0,
+      cancelId: 0,
+    }).then(({ response }) => {
+      asking = false;
+      if (response !== 1 || closed) return;
+      leaving = true;
+      setTimeout(() => { leaving = false; }, 10_000).unref();
+      again?.run();
+    }).catch(() => {
+      asking = false;
+    });
   });
   content.webContents.on('render-process-gone', () => {
     showError('The Substack view stopped unexpectedly. Use Reload to try again.');
