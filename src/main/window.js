@@ -157,18 +157,13 @@ function createStacklineWindow({ publicationStore }) {
   let asking = false;
   let leaving = false;
 
-  function attempt(action) {
-    repeat = action;
-    action();
-  }
-
-  function settled() {
-    repeat = null;
-    leaving = false;
+  function attempt(run, { inPage = false } = {}) {
+    repeat = { run, inPage };
+    run();
   }
 
   function load(url, options = {}) {
-    repeat = () => load(url, options);
+    repeat = { run: () => load(url, options), inPage: false };
     loadStartedAt = wallTime();
     loadStoppedAt = null;
     resetShortcuts();
@@ -269,12 +264,12 @@ function createStacklineWindow({ publicationStore }) {
     switch (action) {
       case 'back':
         if (content.webContents.navigationHistory.canGoBack()) {
-          attempt(() => content.webContents.navigationHistory.goBack());
+          attempt(() => content.webContents.navigationHistory.goBack(), { inPage: true });
         }
         break;
       case 'forward':
         if (content.webContents.navigationHistory.canGoForward()) {
-          attempt(() => content.webContents.navigationHistory.goForward());
+          attempt(() => content.webContents.navigationHistory.goForward(), { inPage: true });
         }
         break;
       case 'reload':
@@ -569,6 +564,7 @@ function createStacklineWindow({ publicationStore }) {
   });
   content.webContents.on('did-stop-loading', () => {
     if (content.webContents.isLoadingMainFrame() || loadStartedAt === null || loadStoppedAt !== null) return;
+    repeat = null;
     loadStoppedAt = wallTime();
     loading = false;
     currentUrl = content.webContents.getURL();
@@ -583,14 +579,16 @@ function createStacklineWindow({ publicationStore }) {
     sendState();
   });
   content.webContents.on('did-navigate', (event, url, httpResponseCode) => {
-    settled();
+    repeat = null;
+    leaving = false;
     lastResponseCode = httpResponseCode;
     currentUrl = content.webContents.getURL();
     sendState();
   });
   content.webContents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) {
-      settled();
+      // Only Back and Forward can end here; a page may also do this while it closes.
+      if (repeat?.inPage) repeat = null;
       if (!content.webContents.isLoadingMainFrame() && loadStartedAt !== null && loadStoppedAt === null) {
         loadStoppedAt = wallTime();
         loading = false;
@@ -629,6 +627,7 @@ function createStacklineWindow({ publicationStore }) {
   // Without this, a page with unsaved changes silently blocks Back, Reload and Home.
   content.webContents.on('will-prevent-unload', (event) => {
     if (leaving) {
+      leaving = false;
       event.preventDefault();
       return;
     }
@@ -655,7 +654,7 @@ function createStacklineWindow({ publicationStore }) {
       if (response !== 1 || closed) return;
       leaving = true;
       setTimeout(() => { leaving = false; }, 10_000).unref();
-      again?.();
+      again?.run();
     }).catch(() => {
       asking = false;
     });
