@@ -1,12 +1,15 @@
 'use strict';
 
 const path = require('node:path');
-const { app, Menu, nativeImage, protocol, shell, Tray } = require('electron');
+const { app, dialog, Menu, nativeImage, protocol, shell, Tray } = require('electron');
 const { createStacklineWindow, HOME_URL } = require('./window');
 const { createPublicationStore } = require('./publication-store');
 const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('./toolbar-protocol');
 
 registerToolbarSchemePrivileges();
+
+const SANDBOX_HELP = 'Chromium\'s sandbox is off, so web pages would run without isolation. '
+  + 'This system blocks the sandbox for AppImages. Install the .deb package instead, which sets it up.';
 
 let controller = null;
 let tray = null;
@@ -105,11 +108,22 @@ function createTray() {
 }
 
 process.on('SIGTERM', () => {
+  // Logging out must not wait for a question about unsaved changes.
+  controller?.window.destroy();
   app.quit();
 });
 
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
-if (!hasSingleInstanceLock) {
+// The AppImage launcher adds --no-sandbox by itself on hosts that restrict user
+// namespaces, such as Ubuntu 24.04. This app shows remote pages, so do not run.
+const sandboxDisabled = app.commandLine.hasSwitch('no-sandbox');
+const hasSingleInstanceLock = !sandboxDisabled && app.requestSingleInstanceLock();
+if (sandboxDisabled) {
+  console.log('stackline:sandbox-disabled');
+  app.whenReady().then(() => {
+    dialog.showErrorBox('Stackline cannot start safely', SANDBOX_HELP);
+    app.exit(1);
+  });
+} else if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', showWindow);
@@ -130,7 +144,7 @@ if (!hasSingleInstanceLock) {
 
   app.on('activate', showWindow);
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
     if (tray !== null) tray.destroy();
     tray = null;
   });

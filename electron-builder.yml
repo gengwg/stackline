@@ -35,6 +35,8 @@ linux:
       Comment: Independent desktop shell for Substack
       Keywords: Substack;newsletter;reader;
 appImage:
+  # The default is --no-sandbox, which the app refuses to start with.
+  executableArgs: []
   artifactName: stackline-${version}-x86_64.AppImage
 deb:
   artifactName: stackline_${version}_amd64.deb

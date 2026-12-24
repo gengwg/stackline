@@ -159,7 +159,9 @@ function createStacklineWindow({ publicationStore }) {
     loading = true;
     lastResponseCode = null;
     sendState();
-    content.webContents.loadURL(url, options).catch(() => {
+    content.webContents.loadURL(url, options).catch((error) => {
+      // -3 is a load replaced by another one, -2 a redirect or download that left this view.
+      if (error.errno === -3 || error.errno === -2) return;
       showError('Substack could not be loaded. Check your connection and retry.');
     });
   }
@@ -502,7 +504,19 @@ function createStacklineWindow({ publicationStore }) {
     ipcMain.removeListener(NAVIGATE_CHANNEL, onNavigate);
     ipcMain.removeListener(SHORTCUT_INPUT_CHANNEL, onShortcutMessage);
     toolbar.webContents.close();
-    content.webContents.close();
+    if (!contentGone) content.webContents.close();
+  });
+
+  // Close the page first, so it can ask about unsaved changes.
+  let contentGone = false;
+  window.on('close', (event) => {
+    if (contentGone) return;
+    event.preventDefault();
+    content.webContents.close({ waitForBeforeUnload: true });
+  });
+  content.webContents.once('destroyed', () => {
+    contentGone = true;
+    if (!closed) window.close();
   });
 
   toolbar.webContents.on('did-finish-load', () => {
@@ -568,6 +582,8 @@ function createStacklineWindow({ publicationStore }) {
   });
   content.webContents.on('did-finish-load', () => {
     currentUrl = content.webContents.getURL();
+    // Chromium's own error page also finishes loading; did-fail-load has said why.
+    if (lastResponseCode === null && errorMessage !== '') return;
     if (!isSuccessfulMainFrameResponse(lastResponseCode)) {
       console.log(`stackline:content-load-failed:${lastResponseCode === null ? 'unknown' : lastResponseCode}`);
       showError('Substack returned an HTTP error. Try reloading.');
@@ -589,6 +605,18 @@ function createStacklineWindow({ publicationStore }) {
       console.log(`stackline:content-load-failed:${errorCode}`);
       showError('Substack could not be loaded. Check your connection and retry.');
     }
+  });
+  // Without this, a page with unsaved changes silently blocks Back, Reload and Home.
+  content.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'question',
+      message: 'Leave this page?',
+      detail: 'Changes you made may not be saved.',
+      buttons: ['Stay', 'Leave'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
   });
   content.webContents.on('render-process-gone', () => {
     showError('The Substack view stopped unexpectedly. Use Reload to try again.');

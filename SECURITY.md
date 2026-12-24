@@ -40,7 +40,7 @@ Stable `vX.Y.Z` tags are the release source of truth. The release workflow appli
 - `npm run test:signatures`
 - Review dependency and lockfile changes, including install-script changes.
 - Check the final file set for credentials, private information, full URLs containing sensitive query data, and unexpected binaries.
-- Never fix a Chromium sandbox failure by shipping `--no-sandbox`. CI uses a root-owned 4755 `chrome-sandbox` helper for development and packaged binaries on hosts that cannot use the user-namespace path.
+- Never fix a Chromium sandbox failure by shipping `--no-sandbox`. CI uses a root-owned 4755 `chrome-sandbox` helper for development and packaged binaries on hosts that cannot use the user-namespace path. electron-builder's AppImage launcher adds the switch by itself where user namespaces are blocked; the app exits when it sees it.
 
 Ubuntu 24.04 and newer may use the installed AppArmor profile. The clean-container test cannot exercise the host's AppArmor policy or a direct FUSE-mounted AppImage launch; it tests the AppImage's supported extract-and-run mode. Verify both host-specific paths on a real supported desktop before a stable release.
 

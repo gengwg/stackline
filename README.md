@@ -31,7 +31,7 @@ Packages are not currently code-signed. The checksum file detects corruption and
 
 ### AppImage
 
-The AppImage runtime requires FUSE 2. On Debian or Ubuntu:
+Ubuntu 24.04 and later block Chromium's sandbox for AppImages, and Stackline does not run without it: use the Debian package there. The AppImage runtime requires FUSE 2. On Debian or Ubuntu:
 
 ```bash
 sudo apt install libfuse2
@@ -107,7 +107,7 @@ Dependency lifecycle scripts are disabled in `.npmrc`. The explicit `install.js`
 Electron first tries user namespaces. Check whether they work on your host:
 
 ```bash
-unshare --user true
+unshare --user --map-root-user true
 ```
 
 If that command fails and Electron exits with `SIGTRAP` or says `chrome-sandbox` must be owned by root with mode 4755, explicitly configure the downloaded helper after reviewing these commands:

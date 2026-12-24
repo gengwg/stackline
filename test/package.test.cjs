@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
@@ -26,6 +27,18 @@ test('builds non-empty AppImage and Debian artifacts', () => {
   assertNonEmptyFile(appImage);
   assertNonEmptyFile(deb);
   fs.accessSync(appImage, fs.constants.X_OK);
+});
+
+test('the AppImage desktop entry does not turn the sandbox off', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stackline-appimage-'));
+  try {
+    execFileSync(appImage, ['--appimage-extract', 'stackline.desktop'], { cwd: directory, stdio: 'ignore' });
+    const entry = fs.readFileSync(path.join(directory, 'squashfs-root', 'stackline.desktop'), 'utf8');
+    assert.match(entry, /^Exec=AppRun/m);
+    assert.doesNotMatch(entry, /--no-sandbox/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('packages the application archive, AppArmor profile, and namespace-aware sandbox helper', () => {
