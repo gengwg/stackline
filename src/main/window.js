@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { BaseWindow, WebContentsView, dialog, ipcMain, shell } = require('electron');
+const { app, BaseWindow, WebContentsView, dialog, ipcMain, shell } = require('electron');
 
 const { isEditableTarget } = require('./editable-target');
 const { getHomeUrl } = require('./home-url');
@@ -131,6 +131,7 @@ function createStacklineWindow({ publicationStore }) {
       loading,
       hostname,
       error: errorMessage,
+      version: app.getVersion(),
     });
   }
 

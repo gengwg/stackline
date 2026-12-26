@@ -88,8 +88,8 @@ test('denies privileged browser permissions even for Substack', () => {
   }
 });
 
-test('accepts only the five toolbar navigation actions', () => {
-  for (const action of ['back', 'forward', 'reload', 'home', 'open-external']) {
+test('accepts only the six toolbar navigation actions', () => {
+  for (const action of ['back', 'forward', 'reload', 'home', 'dashboard', 'open-external']) {
     assert.equal(isNavigationAction(action), true, action);
   }
 
