@@ -199,7 +199,8 @@ function createStacklineWindow({ publicationStore }) {
       title: 'Stackline shortcuts',
       message: 'Keyboard shortcuts',
       detail: [
-        'n — New post for your default publication',
+        'n — New note',
+        'g then p — New post for your default publication',
         'g then d — Default publication dashboard',
         'g then h — Substack Home',
         'g then e — Explore',
@@ -225,7 +226,7 @@ function createStacklineWindow({ publicationStore }) {
         type: 'warning',
         title: 'Default publication',
         message: 'Open your publication before choosing it as the default.',
-        detail: 'Open https://your-publication.substack.com, then press Ctrl+, again.',
+        detail: 'Open https://your-publication.substack.com, then press Ctrl and comma (Ctrl + ,) again.',
       });
       return;
     }
@@ -235,7 +236,7 @@ function createStacklineWindow({ publicationStore }) {
       showDialog({
         title: 'Default publication',
         message: `Default publication set to ${publicationOrigin}.`,
-        detail: 'n now starts a new draft for this publication.',
+        detail: 'g then p now starts a new post for this publication.',
       });
     } catch {
       showDialog({
@@ -252,8 +253,9 @@ function createStacklineWindow({ publicationStore }) {
       showDialog({
         type: 'warning',
         title: 'Default publication',
-        message: 'Choose a default publication before using author shortcuts.',
-        detail: 'Open your publication in Stackline, then press Ctrl+,.',
+        message: 'Stackline does not know your publication yet.',
+        detail: 'Open your publication\'s dashboard in Stackline once and it will be remembered. '
+          + 'Or open any page of your publication and press Ctrl and comma (Ctrl + ,).',
       });
       return;
     }
@@ -278,6 +280,9 @@ function createStacklineWindow({ publicationStore }) {
         break;
       case 'home':
         load(HOME_URL);
+        break;
+      case 'new-note':
+        load(new URL('/?action=compose', HOME_URL).href);
         break;
       case 'new-post':
         openPublication('/publish/post');
@@ -616,6 +621,11 @@ function createStacklineWindow({ publicationStore }) {
       // Log only a fixed fallback, never the invalid URL.
     }
     console.log(`stackline:content-loaded:${hostname}`);
+    try {
+      publicationStore.adoptFromDashboard(currentUrl);
+    } catch {
+      console.log('stackline:default-publication-not-saved');
+    }
     sendState();
   });
   content.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {

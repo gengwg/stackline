@@ -14,9 +14,12 @@ async function runElectronSmoke() {
   const { createStacklineWindow } = require('../src/main/window');
   const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
   const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
+  const noteUrl = `${origin}/?action=compose`;
+  const loadedUrls = [];
   const publicationStore = {
     get: () => origin,
     set: () => origin,
+    adoptFromDashboard: (url) => { loadedUrls.push(url); },
   };
 
   function contentView() {
@@ -165,7 +168,16 @@ async function runElectronSmoke() {
       true;
     `);
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'n did not open a new draft.');
+    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'n did not open the Note composer.');
+    assert.equal(loadedUrls.includes(noteUrl), true, 'the loaded page was not checked for a dashboard.');
+
+    key(content, 'g');
+    key(content, 'p');
+    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'g then p did not open a new post.');
+    await waitFor(() => loadedUrls.includes(`${origin}/publish/post`), 'a loaded dashboard was not offered as the default publication.');
+    await content.loadURL(`${origin}/publish/denied`).catch(() => {});
+    await waitFor(() => content.getURL() === `${origin}/publish/denied` && !content.isLoading(), 'The refused dashboard did not load.');
+    assert.equal(loadedUrls.includes(`${origin}/publish/denied`), false, 'a refused dashboard was offered as the default publication.');
 
     const raceDelay = delayNativeFocus(content, 200);
     key(content, 'g');
@@ -182,6 +194,7 @@ async function runElectronSmoke() {
     await staleDocumentDelay.entered;
     const nextDocument = content.loadURL(`${origin}/explore`);
     await nextDocument;
+    await waitFor(() => !content.isLoading(), 'The fresh document did not finish loading.');
     const freshRequestIndex = observedMessages.length;
     key(content, 'n');
     await waitFor(
@@ -190,7 +203,7 @@ async function runElectronSmoke() {
     );
     staleDocumentDelay.release();
     staleDocumentDelay.restore();
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a stale document response settled a fresh key.');
+    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a stale document response settled a fresh key.');
     await content.loadURL(`${origin}/`);
     await waitFor(() => !content.isLoading(), 'The timeout fixture did not reload.');
 
@@ -211,7 +224,7 @@ async function runElectronSmoke() {
     rootTimeoutDelay.restore();
     await content.executeJavaScript("document.getElementById('plain-button').focus(); true");
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a root timeout dropped a queued native key.');
+    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a root timeout dropped a queued native key.');
     await content.loadURL(`${origin}/`);
     await waitFor(() => !content.isLoading(), 'The in-page fixture did not reload.');
 
@@ -345,7 +358,7 @@ async function runElectronSmoke() {
 
     await content.executeJavaScript('window.plainShadowLink.focus(); true');
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a plain link did not open a new draft.');
+    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a plain link blocked the Note composer.');
 
     await content.loadURL(`${origin}/explore`);
     await waitFor(() => !content.isLoading(), 'The synthetic-event fixture did not load.');
@@ -484,7 +497,7 @@ async function runElectronSmoke() {
     dialog.showMessageBox = originalCanceledDialog;
     assert.equal(content.getURL(), originalUrl);
     key(content, 'n');
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'a fresh key failed after cancellation.');
+    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a fresh key failed after cancellation.');
     key(content, 'g');
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');

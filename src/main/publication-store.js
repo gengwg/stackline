@@ -47,7 +47,14 @@ function createPublicationStore(filePath) {
     return publicationOrigin;
   }
 
-  return { get, set };
+  // Substack sends anyone without access to a login page, so an open dashboard
+  // is one the user can manage. An earlier choice always wins.
+  function adoptFromDashboard(value) {
+    if (normalizePublicationOrigin(value) === null || get() !== null) return;
+    if (/^\/publish(\/|$)/.test(new URL(value).pathname)) set(value);
+  }
+
+  return { adoptFromDashboard, get, set };
 }
 
 module.exports = { createPublicationStore, normalizePublicationOrigin };

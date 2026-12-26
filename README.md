@@ -62,7 +62,8 @@ Stackline stores its Chromium profile under the normal Electron user-data direct
 
 | Action | Shortcut |
 |---|---|
-| New post for default publication | n |
+| New note | n |
+| New post for default publication | g then p |
 | Default publication dashboard | g then d |
 | Home | g then h |
 | Explore | g then e |
@@ -78,7 +79,7 @@ Stackline stores its Chromium profile under the normal Electron user-data direct
 | Fullscreen | F11 |
 | Show menu bar | Alt |
 
-Before using `n` or `g d`, open your publication (`https://your-publication.substack.com`) in Stackline and press `Ctrl+,`. You can also use **Stackline > Use Current Publication as Default**. Stackline stores only the publication origin in `stackline-settings.json` under Electron's user-data directory. It does not store draft paths or account data there.
+`g p` and `g d` use your default publication. Stackline remembers the first publication whose dashboard you open. To choose a different one, open it (`https://your-publication.substack.com`) and press `Ctrl+,`, or use **Stackline > Use Current Publication as Default**. Stackline stores only the publication origin in `stackline-settings.json` under Electron's user-data directory. It does not store draft paths or account data there.
 
 Complete `g` sequences within one second. Letter shortcuts pause while an input, editable region, or child frame has focus, so they will not interrupt writing. Modified keys and Substack's own editor shortcuts are unchanged.
 

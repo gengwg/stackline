@@ -27,7 +27,7 @@ function createSubstackFixtureServer() {
     }
 
     const respond = () => {
-      response.writeHead(200, {
+      response.writeHead(request.url === '/publish/denied' ? 403 : 200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
       });

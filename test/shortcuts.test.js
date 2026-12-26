@@ -21,7 +21,7 @@ function keyDown(key, overrides = {}) {
 
 test('matches direct compose and help shortcuts', () => {
   const matcher = createShortcutMatcher();
-  assert.equal(matcher.match(keyDown('n'), 100), 'new-post');
+  assert.equal(matcher.match(keyDown('n'), 100), 'new-note');
   assert.equal(matcher.match(keyDown('?'), 100), 'shortcuts');
 });
 
@@ -32,6 +32,7 @@ test('matches X-style go sequences within one second', () => {
     ['b', 'saved'],
     ['a', 'activity'],
     ['d', 'dashboard'],
+    ['p', 'new-post'],
   ]);
 
   for (const [key, action] of actions) {
@@ -71,7 +72,7 @@ test('ignores modified, repeated, composing, and key-up input', () => {
 });
 
 test('checks focus only for unmodified key-down shortcut candidates', () => {
-  for (const key of ['n', 'g', '?', 'h', 'e', 'b', 'a', 'd']) {
+  for (const key of ['n', 'g', '?', 'h', 'e', 'b', 'a', 'd', 'p']) {
     assert.equal(requiresEditableCheck(keyDown(key)), true, key);
   }
 

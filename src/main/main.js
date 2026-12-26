@@ -54,7 +54,8 @@ function buildApplicationMenu() {
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => controller?.navigate('reload') },
         { label: 'Home', accelerator: 'Alt+Home', click: () => controller?.navigate('home') },
         { type: 'separator' },
-        { label: 'New Post (n)', click: () => controller?.navigate('new-post') },
+        { label: 'New Note (n)', click: () => controller?.navigate('new-note') },
+        { label: 'New Post (g then p)', click: () => controller?.navigate('new-post') },
         { label: 'Publication Dashboard (g then d)', click: () => controller?.navigate('dashboard') },
         { type: 'separator' },
         {
