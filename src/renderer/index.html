@@ -9,9 +9,10 @@
   </head>
   <body>
     <header class="toolbar">
-      <div class="brand" aria-label="Stackline, independent Substack desktop shell">
+      <div class="brand" id="brand" aria-label="Stackline, independent Substack desktop shell">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="brand-name">Stackline</span>
+        <span class="version" id="version"></span>
       </div>
 
       <nav class="navigation" aria-label="Browser navigation">
@@ -19,6 +20,7 @@
         <button type="button" data-action="forward" id="forward" title="Forward (Alt+Right)" disabled>Forward</button>
         <button type="button" data-action="reload" title="Reload (Ctrl+R)">Reload</button>
         <button type="button" data-action="home" title="Substack home (Alt+Home)">Home</button>
+        <button type="button" data-action="dashboard" title="Publication dashboard (g then d)">Dashboard</button>
       </nav>
 
       <div class="location" id="status" role="status" aria-live="polite">Connecting to Substack</div>

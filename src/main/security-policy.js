@@ -1,6 +1,6 @@
 'use strict';
 
-const NAVIGATION_ACTIONS = new Set(['back', 'forward', 'reload', 'home', 'open-external']);
+const NAVIGATION_ACTIONS = new Set(['back', 'forward', 'reload', 'home', 'dashboard', 'open-external']);
 
 function isSubstackHostname(hostname) {
   return hostname === 'substack.com' || hostname.endsWith('.substack.com');

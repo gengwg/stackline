@@ -55,6 +55,11 @@ body {
   letter-spacing: -0.01em;
 }
 
+.version {
+  color: #716c65;
+  font-size: 11px;
+}
+
 .navigation {
   display: flex;
   flex: 0 0 auto;
@@ -117,7 +122,8 @@ button:disabled {
     padding: 0 8px;
   }
 
-  .brand-name {
+  .brand-name,
+  .version {
     display: none;
   }
 

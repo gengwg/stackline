@@ -502,6 +502,11 @@ async function runElectronSmoke() {
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
 
+    await waitFor(() => !content.isLoading(), 'Home did not finish loading.');
+    assert.equal(await toolbar.executeJavaScript("document.getElementById('version').textContent"), app.getVersion());
+    await toolbar.executeJavaScript("document.querySelector('[data-action=dashboard]').click(); true");
+    await waitFor(() => content.getURL() === `${origin}/publish` && !content.isLoading(), 'the Dashboard button did not open the dashboard.');
+
     await waitFor(() => observedMessages.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
     for (const message of observedMessages) {
       if (message.type === 'inspect-root') {
