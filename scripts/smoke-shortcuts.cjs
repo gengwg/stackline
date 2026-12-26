@@ -10,7 +10,7 @@ const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke
 const root = path.resolve(__dirname, '..');
 
 async function runElectronSmoke() {
-  const { app, dialog, ipcMain, webContents } = require('electron');
+  const { app, dialog, ipcMain, nativeTheme, webContents } = require('electron');
   const { createStacklineWindow } = require('../src/main/window');
   const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
   const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
@@ -506,6 +506,14 @@ async function runElectronSmoke() {
     assert.equal(await toolbar.executeJavaScript("document.getElementById('version').textContent"), app.getVersion());
     await toolbar.executeJavaScript("document.querySelector('[data-action=dashboard]').click(); true");
     await waitFor(() => content.getURL() === `${origin}/publish` && !content.isLoading(), 'the Dashboard button did not open the dashboard.');
+
+    for (const [theme, background] of [['dark', 'rgb(31, 31, 29)'], ['light', 'rgb(244, 241, 237)']]) {
+      nativeTheme.themeSource = theme;
+      await waitFor(
+        async () => await toolbar.executeJavaScript('getComputedStyle(document.documentElement).backgroundColor') === background,
+        `the toolbar did not follow the ${theme} system theme.`,
+      );
+    }
 
     await waitFor(() => observedMessages.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
     for (const message of observedMessages) {
