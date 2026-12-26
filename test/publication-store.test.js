@@ -92,3 +92,40 @@ test('preserves the previous publication when a replacement fails', (t) => {
   assert.equal(fs.readFileSync(filePath, 'utf8'), original);
   assert.deepEqual(fs.readdirSync(path.dirname(filePath)), [path.basename(filePath)]);
 });
+
+test('adopts the first publication whose dashboard opens', (t) => {
+  for (const url of [
+    'https://gengwg.substack.com/publish',
+    'https://gengwg.substack.com/publish/home?utm_source=menu',
+    'https://gengwg.substack.com/publish/post/123',
+  ]) {
+    const { store } = temporaryStore(t);
+    store.adoptFromDashboard(url);
+    assert.equal(store.get(), 'https://gengwg.substack.com', url);
+  }
+});
+
+test('does not adopt a publication without its dashboard', (t) => {
+  const { filePath, store } = temporaryStore(t);
+
+  for (const url of [
+    'https://other.substack.com/',
+    'https://other.substack.com/p/publish',
+    'https://other.substack.com/publishing',
+    'https://other.substack.com/account/login?redirect=%2Fpublish',
+    'https://substack.com/publish/home',
+    'https://example.com/publish/home',
+    'not a URL',
+  ]) {
+    store.adoptFromDashboard(url);
+    assert.equal(fs.existsSync(filePath), false, url);
+  }
+});
+
+test('never replaces a chosen publication by opening another dashboard', (t) => {
+  const { store } = temporaryStore(t);
+  store.set('https://gengwg.substack.com/');
+
+  store.adoptFromDashboard('https://other.substack.com/publish/home');
+  assert.equal(store.get(), 'https://gengwg.substack.com');
+});

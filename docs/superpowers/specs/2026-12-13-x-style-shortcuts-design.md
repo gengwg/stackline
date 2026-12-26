@@ -9,7 +9,8 @@ Make Stackline faster to drive from the keyboard using X's familiar `n`, `g`-the
 
 ## Goals
 
-- `n` opens a new article draft for a locally remembered default publication.
+- `n` opens Substack's Note composer (`/?action=compose`).
+- `g p` opens a new article draft for a locally remembered default publication.
 - `g d` opens that publication's dashboard.
 - `g h`, `g e`, `g b`, and `g a` open Home, Explore, Saved, and Activity.
 - `?` opens a native shortcut guide; `Ctrl+,` remembers the current publication as the default.
@@ -29,13 +30,13 @@ Make Stackline faster to drive from the keyboard using X's familiar `n`, `g`-the
 
 ## Publication selection
 
-Open a publication and press `Ctrl+,` (or use the application menu) to store only its validated HTTPS origin in `stackline-settings.json` under Electron's user-data directory. Atomic replacement preserves the previous setting if an update fails. Author shortcuts use that origin. If none is stored, they explain how to set it and do not navigate.
+Open a publication and press `Ctrl+,` (or use the application menu) to store only its validated HTTPS origin in `stackline-settings.json` under Electron's user-data directory. Atomic replacement preserves the previous setting if an update fails. Author shortcuts use that origin. If none is stored, the first successfully loaded `/publish` page sets it; Substack redirects visitors without access to a login page. An existing choice is never replaced this way. Until then, the shortcuts explain how to set it and do not navigate.
 
 Only single-label `*.substack.com` publication origins are accepted, excluding reserved application hosts. Existing custom-domain behavior is unchanged.
 
 ## Keys and safety
 
-The recognized actions are `n`, `g h`, `g e`, `g b`, `g a`, `g d`, and `?`. Existing browser shortcuts remain. A `g` prefix expires after one second and is reset by unrelated or modified keys, navigation, blur, and close. Modified letter shortcuts are ignored; `Shift+?` is the expected help sequence.
+The recognized actions are `n`, `g h`, `g e`, `g b`, `g a`, `g d`, `g p`, and `?`. Existing browser shortcuts remain. A `g` prefix expires after one second and is reset by unrelated or modified keys, navigation, blur, and close. Modified letter shortcuts are ignored; `Shift+?` is the expected help sequence.
 
 The focus check treats text fields, contenteditable regions, nested shadow-root editors, and child frames as editable. Body-level focus uses transient Chromium accessibility and DOM metadata so closed-shadow editors on `document.body` are distinguished from ordinary body focus. The accessibility `editable` property covers inherited contenteditable state and editable ARIA roles. Accessibility data is discarded, and key values from editable targets are redacted before IPC. Each key carries its arrival-time focus revision; later focus changes or navigation invalidate it, and a synchronous revision reply is required before dispatch. Key handling is serialized so `g` and its second key cannot be reordered by asynchronous checks.
 

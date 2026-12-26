@@ -6,6 +6,7 @@ const GO_ACTIONS = new Map([
   ['b', 'saved'],
   ['a', 'activity'],
   ['d', 'dashboard'],
+  ['p', 'new-post'],
 ]);
 const SHORTCUT_CANDIDATES = new Set(['n', 'g', '?', ...GO_ACTIONS.keys()]);
 const GO_TIMEOUT_MS = 1000;
@@ -51,7 +52,7 @@ function createShortcutMatcher() {
       goStartedAt = now;
       return null;
     }
-    if (input.key === 'n') return 'new-post';
+    if (input.key === 'n') return 'new-note';
     if (input.key === '?') return 'shortcuts';
     return null;
   }
