@@ -10,7 +10,7 @@ const { cleanupSmokeProfile, createIsolatedSmokeEnvironment } = require('./smoke
 const root = path.resolve(__dirname, '..');
 
 async function runElectronSmoke() {
-  const { app, dialog, ipcMain, webContents } = require('electron');
+  const { app, dialog, ipcMain, nativeTheme, webContents } = require('electron');
   const { createStacklineWindow } = require('../src/main/window');
   const { registerToolbarProtocol, registerToolbarSchemePrivileges } = require('../src/main/toolbar-protocol');
   const origin = process.env.STACKLINE_SMOKE_URL.replace(/\/$/, '');
@@ -36,6 +36,12 @@ async function runElectronSmoke() {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     throw new Error(message);
+  }
+
+  // Chromium can drop input sent before a new page has drawn its first frame.
+  async function waitForPage(contents, url, message) {
+    await waitFor(() => contents.getURL() === url && !contents.isLoading(), message);
+    await contents.executeJavaScript('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
   }
 
   function key(contents, value) {
@@ -103,11 +109,11 @@ async function runElectronSmoke() {
     });
     createStacklineWindow({ publicationStore });
     const content = await waitFor(contentView, 'The local content view did not start.');
-    await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The fixture home page did not load.');
+    await waitForPage(content, `${origin}/`, 'The fixture home page did not load.');
 
     key(content, 'g');
     key(content, 'e');
-    await waitFor(() => content.getURL() === `${origin}/explore`, 'g then e did not open Explore.');
+    await waitForPage(content, `${origin}/explore`, 'g then e did not open Explore.');
 
     async function assertTypingIsSafe(focusExpression, valueExpression, label) {
       await content.executeJavaScript(`${focusExpression}; true`);
@@ -168,22 +174,22 @@ async function runElectronSmoke() {
       true;
     `);
     key(content, 'n');
-    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'n did not open the Note composer.');
+    await waitForPage(content, noteUrl, 'n did not open the Note composer.');
     assert.equal(loadedUrls.includes(noteUrl), true, 'the loaded page was not checked for a dashboard.');
 
     key(content, 'g');
     key(content, 'p');
-    await waitFor(() => content.getURL() === `${origin}/publish/post` && !content.isLoading(), 'g then p did not open a new post.');
+    await waitForPage(content, `${origin}/publish/post`, 'g then p did not open a new post.');
     await waitFor(() => loadedUrls.includes(`${origin}/publish/post`), 'a loaded dashboard was not offered as the default publication.');
     await content.loadURL(`${origin}/publish/denied`).catch(() => {});
-    await waitFor(() => content.getURL() === `${origin}/publish/denied` && !content.isLoading(), 'The refused dashboard did not load.');
+    await waitForPage(content, `${origin}/publish/denied`, 'The refused dashboard did not load.');
     assert.equal(loadedUrls.includes(`${origin}/publish/denied`), false, 'a refused dashboard was offered as the default publication.');
 
     const raceDelay = delayNativeFocus(content, 200);
     key(content, 'g');
     await raceDelay.entered;
     content.loadURL(`${origin}/`).catch(() => {});
-    await waitFor(() => content.getURL() === `${origin}/` && !content.isLoading(), 'The race fixture did not load.');
+    await waitForPage(content, `${origin}/`, 'The race fixture did not load.');
     raceDelay.restore();
     key(content, 'e');
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -194,7 +200,7 @@ async function runElectronSmoke() {
     await staleDocumentDelay.entered;
     const nextDocument = content.loadURL(`${origin}/explore`);
     await nextDocument;
-    await waitFor(() => !content.isLoading(), 'The fresh document did not finish loading.');
+    await waitForPage(content, content.getURL(), 'The fresh document did not finish loading.');
     const freshRequestIndex = observedMessages.length;
     key(content, 'n');
     await waitFor(
@@ -203,9 +209,9 @@ async function runElectronSmoke() {
     );
     staleDocumentDelay.release();
     staleDocumentDelay.restore();
-    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a stale document response settled a fresh key.');
+    await waitForPage(content, noteUrl, 'a stale document response settled a fresh key.');
     await content.loadURL(`${origin}/`);
-    await waitFor(() => !content.isLoading(), 'The timeout fixture did not reload.');
+    await waitForPage(content, content.getURL(), 'The timeout fixture did not reload.');
 
     const timeoutDelay = delayNativeFocus(content, 1100);
     const timeoutStarted = Date.now();
@@ -224,9 +230,9 @@ async function runElectronSmoke() {
     rootTimeoutDelay.restore();
     await content.executeJavaScript("document.getElementById('plain-button').focus(); true");
     key(content, 'n');
-    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a root timeout dropped a queued native key.');
+    await waitForPage(content, noteUrl, 'a root timeout dropped a queued native key.');
     await content.loadURL(`${origin}/`);
-    await waitFor(() => !content.isLoading(), 'The in-page fixture did not reload.');
+    await waitForPage(content, content.getURL(), 'The in-page fixture did not reload.');
 
     const staleNativeDelay = delayNativeFocus(content, 2100);
     key(content, 'g');
@@ -300,7 +306,7 @@ async function runElectronSmoke() {
 
     key(content, 'g');
     key(content, 'e');
-    await waitFor(() => content.getURL() === `${origin}/explore`, 'a fresh shortcut failed after pushState.');
+    await waitForPage(content, `${origin}/explore`, 'a fresh shortcut failed after pushState.');
 
     await content.executeJavaScript(`(() => {
       const input = document.createElement('input');
@@ -316,7 +322,7 @@ async function runElectronSmoke() {
     assert.equal(content.getURL(), `${origin}/explore`, 'n navigated away from a body-level closed-shadow editor.');
 
     await content.loadURL(`${origin}/explore`);
-    await waitFor(() => !content.isLoading(), 'The link fixture did not load.');
+    await waitForPage(content, content.getURL(), 'The link fixture did not load.');
     await content.executeJavaScript(`(() => {
       const root = document.body.attachShadow({ mode: 'closed' });
       const editable = document.createElement('a');
@@ -358,10 +364,10 @@ async function runElectronSmoke() {
 
     await content.executeJavaScript('window.plainShadowLink.focus(); true');
     key(content, 'n');
-    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a plain link blocked the Note composer.');
+    await waitForPage(content, noteUrl, 'a plain link blocked the Note composer.');
 
     await content.loadURL(`${origin}/explore`);
-    await waitFor(() => !content.isLoading(), 'The synthetic-event fixture did not load.');
+    await waitForPage(content, content.getURL(), 'The synthetic-event fixture did not load.');
     await content.executeJavaScript(`
       document.getElementById('plain-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
       true;
@@ -370,7 +376,7 @@ async function runElectronSmoke() {
     assert.equal(content.getURL(), `${origin}/explore`, 'a synthetic key event opened a new draft.');
 
     await content.loadURL(`${origin}/explore`);
-    await waitFor(() => !content.isLoading(), 'The spoof fixture did not load.');
+    await waitForPage(content, content.getURL(), 'The spoof fixture did not load.');
     await content.executeJavaScript(`(() => {
       document.getElementById('plain-input').focus();
       Object.defineProperty(document, 'activeElement', {
@@ -440,7 +446,7 @@ async function runElectronSmoke() {
     assert.equal(content.isLoadingMainFrame(), true);
     key(content, 'n');
     await slowInPageLoad;
-    await waitFor(() => !content.isLoading(), 'The slow in-page navigation did not finish loading.');
+    await waitForPage(content, content.getURL(), 'The slow in-page navigation did not finish loading.');
     assert.notEqual(
       await toolbar.executeJavaScript("document.getElementById('status').textContent"),
       'Substack returned an HTTP error. Try reloading.',
@@ -457,7 +463,7 @@ async function runElectronSmoke() {
     assert.equal(content.getURL(), `${origin}/slow-in-page`);
 
     await content.loadURL(`${origin}/explore`);
-    await waitFor(() => !content.isLoading(), 'The pre-cancellation fixture did not load.');
+    await waitForPage(content, content.getURL(), 'The pre-cancellation fixture did not load.');
     const originalUrl = content.getURL();
     const canceledInputDelay = delayNativeFocus(content, 2100);
     key(content, 'g');
@@ -479,7 +485,7 @@ async function runElectronSmoke() {
     assert.equal(content.isLoading(), true);
     content.stop();
     await assert.rejects(canceledLoad, /ERR_FAILED \(-2\)/);
-    await waitFor(() => !content.isLoading(), 'The canceled navigation did not settle.');
+    await waitForPage(content, content.getURL(), 'The canceled navigation did not settle.');
     assert.equal(content.getURL(), originalUrl);
     assert.match(await content.executeJavaScript("document.querySelector('main').textContent"), /Local startup fixture/);
     await waitFor(
@@ -497,15 +503,23 @@ async function runElectronSmoke() {
     dialog.showMessageBox = originalCanceledDialog;
     assert.equal(content.getURL(), originalUrl);
     key(content, 'n');
-    await waitFor(() => content.getURL() === noteUrl && !content.isLoading(), 'a fresh key failed after cancellation.');
+    await waitForPage(content, noteUrl, 'a fresh key failed after cancellation.');
     key(content, 'g');
     key(content, 'h');
     await waitFor(() => content.getURL() === `${origin}/`, 'canceled navigation disabled a fresh shortcut.');
 
-    await waitFor(() => !content.isLoading(), 'Home did not finish loading.');
+    await waitForPage(content, content.getURL(), 'Home did not finish loading.');
     assert.equal(await toolbar.executeJavaScript("document.getElementById('version').textContent"), app.getVersion());
     await toolbar.executeJavaScript("document.querySelector('[data-action=dashboard]').click(); true");
-    await waitFor(() => content.getURL() === `${origin}/publish` && !content.isLoading(), 'the Dashboard button did not open the dashboard.');
+    await waitForPage(content, `${origin}/publish`, 'the Dashboard button did not open the dashboard.');
+
+    for (const [theme, background] of [['dark', 'rgb(31, 31, 29)'], ['light', 'rgb(244, 241, 237)']]) {
+      nativeTheme.themeSource = theme;
+      await waitFor(
+        async () => await toolbar.executeJavaScript('getComputedStyle(document.documentElement).backgroundColor') === background,
+        `the toolbar did not follow the ${theme} system theme.`,
+      );
+    }
 
     await waitFor(() => observedMessages.some((message) => message.target === 'editable'), 'No editable key messages were observed.');
     for (const message of observedMessages) {
